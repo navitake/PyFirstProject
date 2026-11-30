@@ -92,3 +92,30 @@ class AnalyzeOut(BaseModel):
     available: bool  # タスク解析のモデルが設定されているか
     category: Category | None = None
     subtasks: list[SubtaskOut] = []
+
+
+class JobOut(BaseModel):
+    tier: int
+    name: str
+    description: str
+
+
+class CommandOut(BaseModel):
+    stat: Category
+    name: str
+    enhance_pct: int  # 同カテゴリ完了数による強化（累計％）
+
+
+class WeekCharacterOut(BaseModel):
+    week_start: date  # 月曜
+    week_end: date  # 日曜
+    stats: dict[str, int]
+    counts: dict[str, int]  # カテゴリごとの完了数（1日3件を超えた分は数えない）
+    total: int
+    jobs: list[JobOut]  # 条件を満たす職業（Tier の高い順。冒険者を含む）
+    commands: list[CommandOut]  # 解禁されたタスクコマンド
+
+
+class CharacterOut(BaseModel):
+    current: WeekCharacterOut  # 今週（まだ伸びる。お試しでのみ出撃できる）
+    last: WeekCharacterOut  # 先週（日曜が終わって確定。出撃できる）

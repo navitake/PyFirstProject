@@ -27,6 +27,7 @@ const NAV = [
   { href: "/", label: "今日" },
   { href: "/tasks", label: "すべて" },
   { href: "/habits", label: "繰り返し" },
+  { href: "/character", label: "キャラ" },
 ];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {

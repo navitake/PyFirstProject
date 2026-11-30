@@ -165,3 +165,25 @@ def test_validation(client):
 def test_analyze_reports_unavailable_without_model(client):
     r = client.post("/api/analyze", json={"text": "部屋を片付ける"})
     assert r.json() == {"available": False, "category": None, "subtasks": []}
+
+
+def test_character_shows_current_and_last_week(client, clock):
+    # 先週（2026-10-19〜25）の日曜に運動を4件、学習を1件
+    clock.set(datetime(2026, 10, 25, 20, 0))
+    for i in range(4):
+        complete(client, create(client, f"運動{i}")["id"])
+    complete(client, create(client, "読書", category="INT")["id"])
+    # 今週の月曜に仕事を1件
+    clock.set(datetime(2026, 10, 26, 9, 0))
+    complete(client, create(client, "報告書", category="DEX")["id"])
+
+    r = client.get("/api/character").json()
+    last, current = r["last"], r["current"]
+    assert last["week_start"] == "2026-10-19" and last["week_end"] == "2026-10-25"
+    assert last["stats"]["STR"] == 10 and last["stats"]["INT"] == 5
+    assert last["counts"]["STR"] == 3  # 上限を超えた4件目は数えない
+    assert last["total"] == 4
+    assert [c["name"] for c in last["commands"]] == ["重撃", "連撃", "弱点分析"]
+    assert last["jobs"][-1]["name"] == "冒険者"
+    assert current["stats"]["DEX"] == 5 and current["stats"]["STR"] == 0
+    assert [c["name"] for c in current["commands"]] == ["精密打撃"]

@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -9,6 +11,7 @@ from .models import RecurringTask, Task
 from .schemas import (
     AnalyzeIn,
     AnalyzeOut,
+    CharacterOut,
     CompleteOut,
     GainOut,
     RecurringCreate,
@@ -26,6 +29,7 @@ from .services import (
     ensure_recurring_instances,
     recurring_out,
     task_out,
+    week_character,
     weekdays_to_mask,
 )
 
@@ -136,6 +140,16 @@ def uncomplete_task(task_id: int, db: Session = Depends(get_db), clock: Clock = 
 @router.get("/stats", response_model=StatsOut)
 def week_stats(db: Session = Depends(get_db), clock: Clock = Depends(get_clock)):
     return compute_stats(db, clock)[1]
+
+
+@router.get("/character", response_model=CharacterOut)
+def character(db: Session = Depends(get_db), clock: Clock = Depends(get_clock)):
+    """今週の見込みと、確定した先週のキャラクター（SPEC「アプリとダンジョンのつなぎ方」）"""
+    week_start = clock.week_start()
+    return CharacterOut(
+        current=week_character(db, clock, week_start),
+        last=week_character(db, clock, week_start - timedelta(days=7)),
+    )
 
 
 @router.get("/recurring", response_model=list[RecurringOut])
