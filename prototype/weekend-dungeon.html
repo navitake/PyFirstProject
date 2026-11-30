@@ -271,7 +271,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
 
   <footer class="note">
     確定済み: 成長テーブル / 日次乗数 / HP・MP式 / ダメージ式 / 職業しきい値 / Tier1スキル / コンボ4種 / 通常攻撃(STR・INTの高い方×0.7) / タスクコマンド装備2枠。
-    仮実装（未確定）: Tier2スキル（案） ・主ステ加算の割合 0.5 ・1T防御 汎用50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の個性 ・タスクコマンドの回数（2〜3回/ダンジョン） ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・装備3枠パーク。
+    仮実装（未確定）: Tier2スキル（案） ・主ステ加算の割合 0.5 ・1T防御 汎用50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の個性 ・タスクコマンドの回数（2〜3回/ダンジョン） ・雑魚HP×1.6 ・MP最低値40 ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・装備3枠パーク。
     未実装: お助けコマンド / パーマネントスキル装備 / 難易度選択。
   </footer>
 </div>
@@ -289,7 +289,7 @@ const CATS = [
 const DAY_MULT = [1, 0.67, 0.33];
 function baseGain(v){ return v>=80?0 : v>=68?1 : v>=55?2 : v>=40?3 : v>=20?4 : 5; }
 const maxHP = s => s.VIT*5+100;
-const maxMP = s => s.MND*4+20;
+const maxMP = s => s.MND*4+40; // 最低値40★（2026-11-27 に20から変更）
 const DEF = s => (s.STR+s.VIT)/2;
 const RES = s => (s.INT+s.MND)/2;
 function dmgCalc(atk, def, mult){ return Math.max(1, Math.round(atk*1.5*mult*(100/(100+def)))); }
@@ -455,6 +455,7 @@ const FOES = [
 const BOSS = {n:'月曜の影', f:'🌑', s:()=>({STR:36, INT:36, VIT:52, DEX:14, MND:28}),
   skill:{n:'絶望の宣告', every:3, mult:2.0, mag:true}, boss:true};
 const FLOORS = 7; // 6フロア + ボス
+const FOE_HP_MULT = 1.6; // 雑魚の HP 倍率★。雑魚戦を2〜4ターンにして、特性を見て技を選ぶ場面を作る
 /* タスクコマンドの使用回数（★仮）。1戦1回に加えて、ダンジョン全体で回数を持つ。そのカテゴリを7件以上こなした週は3回、それ以外は2回 */
 const cmdUses = n => n>=7 ? 3 : 2;
 
@@ -735,7 +736,7 @@ function afterFloorMenu(fromBattle){
 /* ===== バトル ===== */
 function startBattle(tpl){
   const es = tpl.s(G.floor);
-  G.enemy = { tpl, st:es, hp: tpl.boss? es.VIT*6+150 : es.VIT*4+30, name:tpl.n, turn:0 };
+  G.enemy = { tpl, st:es, hp: tpl.boss? es.VIT*6+150 : Math.round((es.VIT*4+30)*FOE_HP_MULT), name:tpl.n, turn:0 };
   G.enemy.maxhp = G.enemy.hp;
   G.playerEff={}; G.enemyEff={}; G.usedCmds=new Set(); G.firedCombos=new Set(); G.stoleThisBattle=false; G.pTurn=0;
   const f=$('enemy-face'); f.className='sprite enemy'; f.textContent=tpl.f;
