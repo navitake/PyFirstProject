@@ -1,12 +1,19 @@
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .clock import Clock
-from .game import Completion, WeekResult, compute_week
+from .game import (
+    Completion,
+    WeekResult,
+    compute_week,
+    counted_by_category,
+    eligible_jobs,
+    unlocked_commands,
+)
 from .models import RecurringTask, Task
-from .schemas import RecurringOut, StatsOut, TaskOut
+from .schemas import CommandOut, JobOut, RecurringOut, StatsOut, TaskOut, WeekCharacterOut
 
 
 def weekdays_to_mask(weekdays: list[int]) -> int:
@@ -68,8 +75,8 @@ def ensure_recurring_instances(db: Session, clock: Clock) -> None:
         db.commit()
 
 
-def compute_stats(db: Session, clock: Clock) -> tuple[WeekResult, StatsOut]:
-    week_start = clock.week_start()
+def compute_week_result(db: Session, clock: Clock, week_start: date) -> WeekResult:
+    """week_start（月曜）から7日間の完了記録でステータスを計算する"""
     parent_ids = set(
         db.scalars(select(Task.parent_id).where(Task.parent_id.is_not(None)).distinct()).all()
     )
@@ -77,6 +84,7 @@ def compute_stats(db: Session, clock: Clock) -> tuple[WeekResult, StatsOut]:
         select(Task).where(
             Task.completed_at.is_not(None),
             Task.completed_at >= clock.local_midnight_utc(week_start),
+            Task.completed_at < clock.local_midnight_utc(week_start + timedelta(days=7)),
         )
     ).all()
     completions = [
@@ -84,11 +92,31 @@ def compute_stats(db: Session, clock: Clock) -> tuple[WeekResult, StatsOut]:
         for t in rows
         if t.id not in parent_ids  # 分解元の親タスクは加算しない
     ]
-    result = compute_week(completions)
+    return compute_week(completions)
+
+
+def compute_stats(db: Session, clock: Clock) -> tuple[WeekResult, StatsOut]:
+    week_start = clock.week_start()
+    result = compute_week_result(db, clock, week_start)
     today = clock.today()
     return result, StatsOut(
         today=today,
         week_start=week_start,
         stats=result.stats,
         remaining_today=result.remaining_today(today),
+    )
+
+
+def week_character(db: Session, clock: Clock, week_start: date) -> WeekCharacterOut:
+    """その週の完了記録から、ステータス・職業候補・解禁されたタスクコマンドをまとめる"""
+    result = compute_week_result(db, clock, week_start)
+    counts = counted_by_category(result)
+    return WeekCharacterOut(
+        week_start=week_start,
+        week_end=week_start + timedelta(days=6),
+        stats=result.stats,
+        counts=counts,
+        total=sum(counts.values()),
+        jobs=[JobOut(tier=j.tier, name=j.name, description=j.description) for j in eligible_jobs(result.stats)],
+        commands=[CommandOut(stat=s, name=n, enhance_pct=p) for s, n, p in unlocked_commands(counts)],
     )

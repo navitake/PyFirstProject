@@ -197,6 +197,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
       <div class="eyebrow">SUNDAY NIGHT</div>
       <h2>日曜終了 — ステータス確定</h2>
       <div class="kv" id="final-stats"></div>
+      <div class="note" id="from-app-note" style="margin-top:8px; display:none"></div>
     </div>
     <div class="window">
       <h2>職業を選択してください</h2>
@@ -935,6 +936,42 @@ function finish(win){
   show('sc-result');
 }
 
+/* ===== アプリから持ち込んだ週 =====
+   タスク管理アプリ（frontend の「キャラ」画面）が URL の # に今週・先週のステータスを載せて開く。
+   例: #from=app&kind=last&week=2026-11-23&s=30,0,10,5,0&c=7,0,2,1,0
+   s はステータス、c はカテゴリごとの完了数（1日3件を超えた分は数えない）。どちらも STR,INT,VIT,DEX,MND の順。
+   kind=trial は週の途中のお試し出撃。どちらも結果はアプリに記録しない。 */
+let FROM_APP = null;
+function parseFromApp(hash){
+  const p = new URLSearchParams(hash.replace(/^#/,''));
+  if(p.get('from')!=='app') return null;
+  const nums = (key, max)=>{
+    const a = (p.get(key)||'').split(',').map(x=>Number(x));
+    return a.length===CATS.length && a.every(x=>Number.isInteger(x)&&x>=0&&x<=max) ? a : null;
+  };
+  const s = nums('s', 80), c = nums('c', 21);
+  if(!s || !c) return null;
+  const week = /^\d{4}-\d{2}-\d{2}$/.test(p.get('week')||'') ? p.get('week') : '';
+  return { kind: p.get('kind')==='trial' ? 'trial' : 'last', week, s, c };
+}
+function loadFromApp(){
+  const d = parseFromApp(location.hash);
+  if(!d) return false;
+  FROM_APP = d;
+  newWeekSilent();
+  CATS.forEach((cat,i)=>{ W.stats[cat.k]=d.s[i]; W.weekCount[cat.k]=d.c[i]; });
+  W.totalTasks = d.c.reduce((a,b)=>a+b,0);
+  W.day = 7;
+  const note = $('from-app-note');
+  const wk = d.week ? `${+d.week.slice(5,7)}/${+d.week.slice(8,10)}の週` : '';
+  note.textContent = d.kind==='trial'
+    ? `タスク管理アプリから持ち込んだ${wk}の途中のステータスです（お試し出撃。結果は記録されません）。`
+    : `タスク管理アプリから持ち込んだ${wk}のステータスです。`;
+  note.style.display = 'block';
+  finishWeek();
+  return true;
+}
+
 /* ===== プリセット ===== */
 const PRESETS = {
   str: ()=>CATS.map(c=>({STR:3, VIT:1}[c.k]||0)),
@@ -970,9 +1007,9 @@ addEventListener('keydown', e=>{ if(e.key===' '||e.key==='Enter'){ if(MSG.busy){
 $('btn-next-day').onclick = nextDay;
 $('btn-redo-day').onclick = redoDay;
 $('btn-depart').onclick = depart;
-$('btn-retry').onclick = newWeek;
+$('btn-retry').onclick = ()=>{ if(FROM_APP){ history.replaceState(null,'',location.pathname+location.search); FROM_APP=null; $('from-app-note').style.display='none'; } newWeek(); };
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>runPreset(b.dataset.preset));
-newWeek();
+if(!loadFromApp()) newWeek();
 </script>
 </body>
 </html>
