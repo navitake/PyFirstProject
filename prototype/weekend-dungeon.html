@@ -218,9 +218,13 @@ table.mini th{color:var(--ink-dim); font-weight:600}
       <div class="note" id="ready-skill-note" style="margin-top:8px; display:none"></div>
     </div>
     <div class="window">
-      <h2>タスクコマンド — 2枠を選んで持ち込む</h2>
+      <h2 id="ready-cmd-title">タスクコマンド — 2枠を選んで持ち込む</h2>
       <div class="sub" style="margin-bottom:6px">今週解禁したコマンドから2つまで装備できる。各コマンドは1戦1回、ダンジョン全体で2回（そのカテゴリを7件以上こなした週は3回）まで。パーク習得で3枠に拡張予定（未実装）。</div>
       <table class="mini" id="ready-cmds"></table>
+    </div>
+    <div class="window">
+      <h2>パーマネントスキル</h2>
+      <div id="ready-perks"></div>
     </div>
     <div class="window" style="text-align:center">
       <button class="primary" id="btn-depart" style="font-size:15px; padding:10px 28px">ダンジョンへ出発する ▸</button>
@@ -272,9 +276,10 @@ table.mini th{color:var(--ink-dim); font-weight:600}
   </section>
 
   <footer class="note">
-    確定済み: 成長テーブル / 日次乗数 / HP・MP式 / ダメージ式 / 職業しきい値 / Tier1スキル / コンボ4種 / 通常攻撃(STR・INTの高い方×0.7) / タスクコマンド装備2枠。
+    確定済み: 成長テーブル / 日次乗数 / HP・MP式 / ダメージ式 / 職業しきい値 / Tier1スキル / コンボ4種 / 通常攻撃(STR・INTの高い方×0.7) / タスクコマンド装備2枠（戦術の心得で3枠）。
     仮実装（未確定）: Tier2スキル（案） ・主ステ加算の割合 0.5 ・1T防御 汎用50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の個性 ・タスクコマンドの回数（2〜3回/ダンジョン） ・雑魚HP×1.6 ・MP最低値40 ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・装備3枠パーク。
-    未実装: お助けコマンド / パーマネントスキル装備 / 難易度選択。
+    パーマネントスキル（効果・ポイント★仮。英雄の血はお助けコマンドと一緒に追加予定）。
+    未実装: お助けコマンド / 難易度選択。
   </footer>
 </div>
 
@@ -290,8 +295,9 @@ const CATS = [
 ];
 const DAY_MULT = [1, 0.67, 0.33];
 function baseGain(v){ return v>=80?0 : v>=68?1 : v>=55?2 : v>=40?3 : v>=20?4 : 5; }
-const maxHP = s => s.VIT*5+100;
-const maxMP = s => s.MND*4+40; // 最低値40★（2026-11-27 に20から変更）
+// _hpMul・_mpMul はパーマネントスキル（鉄の意志・知恵の泉）の補正。週のステータスには付かない
+const maxHP = s => Math.round((s.VIT*5+100)*(s._hpMul||1));
+const maxMP = s => Math.round((s.MND*4+40)*(s._mpMul||1)); // 最低値40★（2026-11-27 に20から変更）
 const DEF = s => (s.STR+s.VIT)/2;
 const RES = s => (s.INT+s.MND)/2;
 function dmgCalc(atk, def, mult){ return Math.max(1, Math.round(atk*1.5*mult*(100/(100+def)))); }
@@ -315,6 +321,50 @@ const COMBOS = [
   {a:'奇跡', b:'重撃', n:'渾身の一撃', fire:(g)=>g.hitP(2.5,'コンボ【渾身の一撃】',100)},
   {a:'弱点分析', b:'奇跡', n:'大魔法召喚', fire:(g)=>g.hitM(2.5,'コンボ【大魔法召喚】')},
 ];
+
+/* ===== パーマネントスキル（SPEC「メタプログレッション」。数値は★仮） =====
+   習得はタスク管理アプリで行い、出撃時にパッシブ2＋アクティブ1を持ち込む。
+   単体で遊ぶとき（GitHub Pages 版）は、出撃準備の画面で全種から試せる。 */
+const PERKS = [
+  {id:'iron',    n:'鉄の意志',   kind:'passive', cost:50,  d:'最大HP +10%'},
+  {id:'wisdom',  n:'知恵の泉',   kind:'passive', cost:50,  d:'最大MP +10%'},
+  {id:'star',    n:'集中の星',   kind:'passive', cost:30,  d:'MND +5'},
+  {id:'elder',   n:'先人の知恵', kind:'passive', cost:80,  d:'回復薬を1個多く持って出発する'},
+  {id:'tactics', n:'戦術の心得', kind:'passive', cost:200, d:'タスクコマンドの装備枠 +1（2→3）'},
+  {id:'phoenix', n:'不死鳥の加護', kind:'active', cost:150, mp:20, d:'使っておくと、このダンジョンで1度だけ倒れてもHP30%で立ち上がる'},
+  {id:'sand',    n:'時の砂',     kind:'active', cost:120, mp:15, d:'このあと続けて2回行動する（1戦1回）'},
+  {id:'purify',  n:'浄化の光',   kind:'active', cost:100, mp:10, d:'毒を消し、最大HPの30%を回復（1戦1回）'},
+];
+const PERK_BY_ID = Object.fromEntries(PERKS.map(p=>[p.id,p]));
+let perkSel = {passive:[], active:null}; // 出撃に持ち込むもの
+function hasPerk(id){ return perkSel.passive.includes(id) || perkSel.active===id; }
+function equipMax(){ return hasPerk('tactics') ? 3 : 2; }
+/** 週のステータスにパッシブの補正をかけた、ダンジョンで使うステータス */
+function perkStats(base){
+  const s = {...base};
+  if(hasPerk('star')) s.MND = Math.min(80, s.MND+5);
+  if(hasPerk('iron')) s._hpMul = 1.1;
+  if(hasPerk('wisdom')) s._mpMul = 1.1;
+  return s;
+}
+function usePerk(g, p){
+  if(p.id==='phoenix'){ g.phoenix=true; g.log('不死鳥の羽が舞った。このダンジョンで1度だけ倒れても立ち上がれる','t-heal'); }
+  else if(p.id==='sand'){ g.extraAct=2; g.log('時の砂が逆さに流れる。続けて2回行動できる！','t-gold'); }
+  else if(p.id==='purify'){ if(g.playerEff.pPoison){ delete g.playerEff.pPoison; g.log('毒が消えた','t-heal'); } g.heal(maxHP(g.st)*0.3,'浄化の光'); }
+}
+/** HP が 0 になったときの立ち直り。立ち上がれたら true */
+function tryRevive(){
+  if(G.hp>0) return true;
+  if(G.playerEff.revive){
+    G.playerEff.revive=false; G.hp=Math.round(maxHP(G.st)*0.5);
+    popH('+'+G.hp,'heal'); G.log(`加護の光が ${picked.n} を包み、立ち上がった！`,'t-heal'); hudUpdate(); return true;
+  }
+  if(G.phoenix){
+    G.phoenix=false; G.hp=Math.round(maxHP(G.st)*0.3);
+    popH('+'+G.hp,'heal'); G.log(`不死鳥の加護！ ${picked.n} はよみがえった！`,'t-heal'); hudUpdate(); return true;
+  }
+  return false;
+}
 
 /* ===== 職業（しきい値確定） ===== */
 const JOBS = [
@@ -618,7 +668,6 @@ function finishWeek(){
   show('sc-job');
 }
 let picked, cmdRows=[], eqSel=[];
-const EQUIP_MAX = 2; // パーク「戦術の心得」で3に拡張（未実装）
 function renderCmdSelect(){
   $('ready-cmds').innerHTML = cmdRows.length
     ? '<tr><th>装備</th><th>コマンド</th><th>効果</th><th>強化</th></tr>' +
@@ -629,13 +678,38 @@ function renderCmdSelect(){
   $('ready-cmds').querySelectorAll('button[data-eq]').forEach(b=>b.onclick=()=>{
     const i=+b.dataset.eq;
     if(eqSel.includes(i)) eqSel = eqSel.filter(x=>x!==i);
-    else { eqSel.push(i); if(eqSel.length>EQUIP_MAX) eqSel.shift(); }
+    else { eqSel.push(i); if(eqSel.length>equipMax()) eqSel.shift(); }
     renderCmdSelect();
+  });
+}
+function renderPerks(){
+  const box = $('ready-perks');
+  $('ready-cmd-title').textContent = `タスクコマンド — ${equipMax()}枠を選んで持ち込む`;
+  if(FROM_APP){
+    const list = [...perkSel.passive, perkSel.active].filter(Boolean).map(id=>PERK_BY_ID[id]);
+    box.innerHTML = list.length
+      ? '<table class="mini"><tr><th>スキル</th><th>効果</th><th>MP</th></tr>' + list.map(p=>`<tr><td>${p.n}</td><td>${p.d}</td><td class="num">${p.mp||'—'}</td></tr>`).join('') + '</table><div class="sub" style="margin-top:6px">アプリで装備したもの。変えるときはアプリの「キャラ」画面で。</div>'
+      : '<div class="sub">装備していない。攻略ポイントで習得し、アプリの「キャラ」画面で装備できる。</div>';
+    return;
+  }
+  // 単体で遊ぶとき: 全種から試せる（パッシブ2＋アクティブ1）
+  box.innerHTML = '<div class="sub" style="margin-bottom:6px">お試し: 本来は攻略ポイントで習得したものから選ぶ。パッシブ2つ＋アクティブ1つ。</div>' +
+    '<table class="mini">' + PERKS.map(p=>{
+      const on = hasPerk(p.id);
+      return `<tr><td><button data-perk="${p.id}" class="${on?'primary':''}" style="padding:2px 10px">${on?'✔':'—'}</button></td>
+        <td>${p.n}<small class="sub"> ${p.kind==='active'?'アクティブ':'パッシブ'}</small></td><td>${p.d}</td><td class="num">${p.mp||'—'}</td></tr>`;
+    }).join('') + '</table>';
+  box.querySelectorAll('button[data-perk]').forEach(b=>b.onclick=()=>{
+    const p = PERK_BY_ID[b.dataset.perk];
+    if(p.kind==='active') perkSel.active = perkSel.active===p.id ? null : p.id;
+    else if(perkSel.passive.includes(p.id)) perkSel.passive = perkSel.passive.filter(x=>x!==p.id);
+    else { perkSel.passive.push(p.id); if(perkSel.passive.length>2) perkSel.passive.shift(); }
+    pickJob(picked); // 補正とコマンド枠を表示し直す
   });
 }
 function pickJob(job){
   picked = job;
-  const s = W.stats;
+  const s = perkStats(W.stats);
   $('ready-title').textContent = `${job.n} — 今週のキャラクター`;
   $('ready-stats').innerHTML =
     CATS.map(c=>`<dt>${c.k}</dt><dd class="num" style="color:${c.color}">${s[c.k]}</dd>`).join('') +
@@ -654,8 +728,9 @@ function pickJob(job){
     if(n>=3) out.push({c, cmd:TASKCMDS[c.k][1], n});
     return out;
   });
-  eqSel = cmdRows.slice(0, EQUIP_MAX).map((_,i)=>i);
+  eqSel = cmdRows.slice(0, equipMax()).map((_,i)=>i);
   renderCmdSelect();
+  renderPerks();
   show('sc-ready');
 }
 
@@ -675,7 +750,7 @@ async function depart(){
     const note = $('depart-note');
     departing = true;
     try{
-      runId = (await appRequest('/runs', {week_start:FROM_APP.week, job:picked.n})).id;
+      runId = (await appRequest('/runs', {week_start:FROM_APP.week, job:picked.n, perks:[...perkSel.passive, perkSel.active].filter(Boolean)})).id;
       note.style.display='none';
     }catch(e){
       note.textContent = `出撃できませんでした: ${e.message}`;
@@ -686,10 +761,11 @@ async function depart(){
   startDungeon(runId);
 }
 function startDungeon(runId){
-  const s = {...W.stats};
+  const s = perkStats(W.stats);
   G = {
     st:s, hp:maxHP(s), mp:maxMP(s), floor:0, points:0, kills:0,
-    items:{'回復薬':1,'マナの水':0}, // 初期支給1個（仮）
+    items:{'回復薬':hasPerk('elder')?2:1,'マナの水':0}, // 初期支給1個（仮）。先人の知恵で+1
+    perk: perkSel.active ? PERK_BY_ID[perkSel.active] : null, phoenix:false,
     skills: SKILLS[picked.n] || GENERIC_SKILLS,
     taskCmds: eqSel.map(i=>cmdRows[i]),
     cmdLeft: Object.fromEntries(eqSel.map(i=>[cmdRows[i].cmd.n, cmdUses(cmdRows[i].n)])),
@@ -765,7 +841,7 @@ function startBattle(tpl){
   const es = tpl.s(G.floor);
   G.enemy = { tpl, st:es, hp: tpl.boss? es.VIT*6+150 : Math.round((es.VIT*4+30)*FOE_HP_MULT), name:tpl.n, turn:0 };
   G.enemy.maxhp = G.enemy.hp;
-  G.playerEff={}; G.enemyEff={}; G.usedCmds=new Set(); G.firedCombos=new Set(); G.stoleThisBattle=false; G.pTurn=0;
+  G.playerEff={}; G.enemyEff={}; G.usedSand=false; G.usedPurify=false; G.extraAct=0; G.usedCmds=new Set(); G.firedCombos=new Set(); G.stoleThisBattle=false; G.pTurn=0;
   const f=$('enemy-face'); f.className='sprite enemy'; f.textContent=tpl.f;
   $('scene').classList.toggle('bossbg', !!tpl.boss);
   $('enemy-window').style.display='block';
@@ -829,6 +905,12 @@ function battleMenu(){
     cmds.push({label:k.n, sub:`${k.d} <span class="cost">MP${k.mp}</span>`, dis:G.mp<k.mp,
       fn:()=>playerAct(()=>{ G.mp-=k.mp; hudUpdate(); k.use(G); })});
   });
+  if(G.perk){
+    const p=G.perk, used = p.id==='sand' ? G.usedSand : p.id==='purify' ? G.usedPurify : p.id==='phoenix' ? (G.phoenix||G.phoenixUsed) : false;
+    cmds.push({label:`★ ${p.n}`, sub:`${p.d} <span class="cost">MP${p.mp}</span>`, dis:G.mp<p.mp||used,
+      fn:()=>{ if(p.id==='sand') G.usedSand=true; if(p.id==='purify') G.usedPurify=true; if(p.id==='phoenix') G.phoenixUsed=true;
+        playerAct(()=>{ G.mp-=p.mp; hudUpdate(); usePerk(G,p); }); }});
+  }
   (G.taskCmds||[]).forEach(r=>{
     const cmd=r.cmd;
     const used=G.usedCmds.has(cmd.n), left=G.cmdLeft[cmd.n]||0;
@@ -861,6 +943,7 @@ function playerAct(fn){
   G.pTurn++;
   waitMsgs(()=>{
     if(G.enemy.hp<=0){ winBattle(); return; }
+    if(G.extraAct>0){ G.extraAct--; battleMenu(); return; }
     enemyTurn();
   });
 }
@@ -869,7 +952,7 @@ function enemyTurn(){
   if(G.playerEff.pPoison && G.playerEff.pPoison.t>0){
     const pd=Math.max(1,Math.round(maxHP(G.st)*G.playerEff.pPoison.v));
     G.hp-=pd; popH(pd,'dmg'); G.log(`毒が体を蝕む。<span class="t-dmg">${pd}</span> ダメージ`,'t-dim'); hudUpdate();
-    if(G.hp<=0){ lose(); return; }
+    if(!tryRevive()){ lose(); return; }
   }
   if(G.enemyEff.poison && G.enemyEff.poison.t>0){
     const pd=Math.max(1,Math.round(G.st.INT*0.4));
@@ -917,14 +1000,8 @@ function enemyTurn(){
     if(tpl.poisonAtk && !(G.playerEff.pPoison && G.playerEff.pPoison.t>0)){
       G.playerEff.pPoison={v:tpl.poisonAtk, t:3}; G.log('毒を浴びた！（2ターン）','t-dmg');
     }
-    if(G.hp<=0 && G.playerEff.revive){
-      G.playerEff.revive=false;
-      G.hp=Math.round(maxHP(G.st)*0.5);
-      popH('+'+G.hp,'heal');
-      G.log(`加護の光が ${picked.n} を包み、立ち上がった！`,'t-heal');
-    }
     hudUpdate();
-    if(G.hp<=0){ lose(); return; }
+    if(!tryRevive()){ lose(); return; }
   }
   tickEffects();
   if(tpl.skill && !(G.enemyEff.silence && G.enemyEff.silence.t>0) && (e.turn+1) % tpl.skill.every === 0)
@@ -985,12 +1062,16 @@ function parseFromApp(hash){
   const s = nums('s', 80), c = nums('c', 21);
   if(!s || !c) return null;
   const week = /^\d{4}-\d{2}-\d{2}$/.test(p.get('week')||'') ? p.get('week') : '';
-  return { kind: p.get('kind')==='trial' ? 'trial' : 'last', week, s, c };
+  // p: 持ち込むパーマネントスキル（パッシブ2つまで＋アクティブ1つまで）
+  const ids = (p.get('p')||'').split(',').filter(id=>PERK_BY_ID[id]);
+  const perks = { passive: ids.filter(id=>PERK_BY_ID[id].kind==='passive').slice(0,2), active: ids.find(id=>PERK_BY_ID[id].kind==='active')||null };
+  return { kind: p.get('kind')==='trial' ? 'trial' : 'last', week, s, c, perks };
 }
 function loadFromApp(){
   const d = parseFromApp(location.hash);
   if(!d) return false;
   FROM_APP = d;
+  perkSel = d.perks;
   newWeekSilent();
   CATS.forEach((cat,i)=>{ W.stats[cat.k]=d.s[i]; W.weekCount[cat.k]=d.c[i]; });
   W.totalTasks = d.c.reduce((a,b)=>a+b,0);

@@ -62,7 +62,21 @@ export type Character = {
   last_run: Run | null;
   total_points: number;
   history: Run[];
+  equipped_perks: string[];
 };
+
+export type Perk = {
+  id: string;
+  name: string;
+  kind: "passive" | "active";
+  cost: number;
+  mp: number;
+  description: string;
+  learned: boolean;
+  equipped: boolean;
+};
+
+export type Perks = { earned: number; spent: number; available: number; perks: Perk[] };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -99,6 +113,10 @@ export const api = {
   uncomplete: (id: number) => request<CompleteResult>(`/tasks/${id}/uncomplete`, { method: "POST" }),
   stats: () => request<Stats>("/stats"),
   character: () => request<Character>("/character"),
+  perks: () => request<Perks>("/perks"),
+  learnPerk: (id: string) => request<Perks>(`/perks/${id}/learn`, { method: "POST" }),
+  setLoadout: (body: { passive: string[]; active: string | null }) =>
+    request<Perks>("/perks/loadout", json("PUT", body)),
   recurring: () => request<Recurring[]>("/recurring"),
   createRecurring: (body: { title: string; category: Stat; weekdays: number[] }) =>
     request<Recurring>("/recurring", json("POST", body)),

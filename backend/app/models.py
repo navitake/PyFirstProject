@@ -52,3 +52,14 @@ class DungeonRun(Base):
     points: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[datetime] = mapped_column(DateTime)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class LearnedPerk(Base):
+    """習得したパーマネントスキル。equipped は出撃に持ち込むか（パッシブ2つ＋アクティブ1つまで）"""
+
+    __tablename__ = "learned_perks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    perk_id: Mapped[str] = mapped_column(String(20), unique=True)
+    equipped: Mapped[bool] = mapped_column(Boolean, default=False)
+    learned_at: Mapped[datetime] = mapped_column(DateTime)

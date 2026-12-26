@@ -7,11 +7,14 @@ from sqlalchemy.orm import Session
 from .analyzer import get_analyzer
 from .clock import Clock, get_clock
 from .db import get_db
-from .models import DungeonRun, RecurringTask, Task
+from .game import MAX_ACTIVE, MAX_PASSIVE, PERK_BY_ID
+from .models import DungeonRun, LearnedPerk, RecurringTask, Task
 from .schemas import (
     AnalyzeIn,
     AnalyzeOut,
     CharacterOut,
+    LoadoutIn,
+    PerksOut,
     CompleteOut,
     GainOut,
     RecurringCreate,
@@ -33,6 +36,8 @@ from .services import (
     recurring_out,
     task_out,
     eligible_job_names,
+    equipped_perk_ids,
+    perks_out,
     week_character,
     weekdays_to_mask,
 )
@@ -157,6 +162,7 @@ def character(db: Session = Depends(get_db), clock: Clock = Depends(get_clock)):
         last_run=db.scalar(select(DungeonRun).where(DungeonRun.week_start == last_start)),
         total_points=db.scalar(select(func.coalesce(func.sum(DungeonRun.points), 0))),
         history=db.scalars(select(DungeonRun).order_by(DungeonRun.week_start.desc()).limit(10)).all(),
+        equipped_perks=equipped_perk_ids(db),
     )
 
 
@@ -170,6 +176,8 @@ def start_run(body: RunStart, db: Session = Depends(get_db), clock: Clock = Depe
         raise HTTPException(409, "先週のキャラはもう出撃しました。次の週のキャラを育てましょう")
     if body.job not in eligible_job_names(db, clock, last_start):
         raise HTTPException(422, "その職業は先週のステータスでは選べません")
+    if sorted(body.perks) != sorted(equipped_perk_ids(db)):
+        raise HTTPException(409, "パーマネントスキルの装備が変わっています。キャラ画面から出撃し直してください")
     run = DungeonRun(
         week_start=last_start, job=body.job, status="started", started_at=clock.now_utc()
     )
@@ -192,6 +200,45 @@ def finish_run(
     run.finished_at = clock.now_utc()
     db.commit()
     return run
+
+
+@router.get("/perks", response_model=PerksOut)
+def list_perks(db: Session = Depends(get_db)):
+    return perks_out(db)
+
+
+@router.post("/perks/{perk_id}/learn", response_model=PerksOut)
+def learn_perk(perk_id: str, db: Session = Depends(get_db), clock: Clock = Depends(get_clock)):
+    perk = PERK_BY_ID.get(perk_id)
+    if perk is None:
+        raise HTTPException(404, "そのスキルはありません")
+    if db.scalar(select(LearnedPerk).where(LearnedPerk.perk_id == perk_id)):
+        raise HTTPException(409, "もう習得しています")
+    if perks_out(db).available < perk.cost:
+        raise HTTPException(422, "攻略ポイントが足りません")
+    db.add(LearnedPerk(perk_id=perk_id, equipped=False, learned_at=clock.now_utc()))
+    db.commit()
+    return perks_out(db)
+
+
+@router.put("/perks/loadout", response_model=PerksOut)
+def set_loadout(body: LoadoutIn, db: Session = Depends(get_db)):
+    """出撃に持ち込むスキルを決める（パッシブ2つ＋アクティブ1つまで）"""
+    wanted = set(body.passive) | ({body.active} if body.active else set())
+    for pid in wanted:
+        if pid not in PERK_BY_ID:
+            raise HTTPException(404, "そのスキルはありません")
+    if len(set(body.passive)) > MAX_PASSIVE or any(PERK_BY_ID[p].kind != "passive" for p in body.passive):
+        raise HTTPException(422, f"パッシブは{MAX_PASSIVE}つまでです")
+    if body.active and PERK_BY_ID[body.active].kind != "active":
+        raise HTTPException(422, f"アクティブは{MAX_ACTIVE}つまでです")
+    learned = db.scalars(select(LearnedPerk)).all()
+    if not wanted <= {lp.perk_id for lp in learned}:
+        raise HTTPException(422, "習得していないスキルは装備できません")
+    for lp in learned:
+        lp.equipped = lp.perk_id in wanted
+    db.commit()
+    return perks_out(db)
 
 
 @router.get("/recurring", response_model=list[RecurringOut])

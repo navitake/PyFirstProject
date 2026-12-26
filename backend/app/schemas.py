@@ -119,6 +119,7 @@ class WeekCharacterOut(BaseModel):
 class RunStart(BaseModel):
     week_start: date
     job: str = Field(min_length=1, max_length=20)
+    perks: list[str] = []  # 持ち込むパーマネントスキル。アプリで装備しているものと同じでなければならない
 
 
 class RunFinish(BaseModel):
@@ -148,3 +149,27 @@ class CharacterOut(BaseModel):
     last_run: RunOut | None  # 先週のキャラの出撃記録。あればもう出撃できない
     total_points: int  # これまでに獲得した攻略ポイントの合計
     history: list[RunOut]  # 過去の出撃（新しい順、最大10件）
+    equipped_perks: list[str]  # 装備中のパーマネントスキル（出撃の URL に載せる）
+
+
+class PerkOut(BaseModel):
+    id: str
+    name: str
+    kind: Literal["passive", "active"]
+    cost: int
+    mp: int
+    description: str
+    learned: bool
+    equipped: bool
+
+
+class PerksOut(BaseModel):
+    earned: int  # これまでに獲得した攻略ポイント
+    spent: int  # 習得に使ったポイント
+    available: int  # 使えるポイント
+    perks: list[PerkOut]
+
+
+class LoadoutIn(BaseModel):
+    passive: list[str] = Field(default=[], max_length=2)
+    active: str | None = None
