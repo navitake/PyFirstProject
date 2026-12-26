@@ -219,3 +219,44 @@ def test_dungeon_run_once_per_week(client, clock):
     assert ch["last_run"]["points"] == 30
     assert ch["total_points"] == 30
     assert [h["week_start"] for h in ch["history"]] == ["2026-10-19"]
+
+
+def _earn_points(client, clock, points):
+    """先週のキャラで出撃して points を獲得したことにする"""
+    clock.set(datetime(2026, 10, 25, 20, 0))
+    complete(client, create(client, "運動")["id"])
+    clock.set(datetime(2026, 10, 26, 9, 0))
+    perks = client.get("/api/character").json()["equipped_perks"]
+    run = client.post("/api/runs", json={"week_start": "2026-10-19", "job": "冒険者", "perks": perks}).json()
+    client.post(f"/api/runs/{run['id']}/finish", json={"cleared": True, "floor": 7, "kills": 5, "points": points})
+
+
+def test_learn_and_equip_perks(client, clock):
+    _earn_points(client, clock, 110)
+    p = client.get("/api/perks").json()
+    assert p["available"] == 110
+    assert client.post("/api/perks/tactics/learn").status_code == 422  # 200pt 足りない
+    assert client.post("/api/perks/iron/learn").json()["available"] == 60
+    assert client.post("/api/perks/iron/learn").status_code == 409
+    client.post("/api/perks/star/learn")  # 30pt
+    assert client.get("/api/perks").json()["available"] == 30
+
+    # 習得していないものは装備できない
+    assert client.put("/api/perks/loadout", json={"passive": ["iron", "elder"]}).status_code == 422
+    # アクティブ枠にパッシブは入らない
+    assert client.put("/api/perks/loadout", json={"active": "iron"}).status_code == 422
+    r = client.put("/api/perks/loadout", json={"passive": ["star", "iron"]}).json()
+    assert [x["id"] for x in r["perks"] if x["equipped"]] == ["iron", "star"]
+    assert client.get("/api/character").json()["equipped_perks"] == ["iron", "star"]
+
+
+def test_run_requires_current_loadout(client, clock):
+    _earn_points(client, clock, 60)  # 10/19 の週を使う
+    client.post("/api/perks/iron/learn")
+    client.put("/api/perks/loadout", json={"passive": ["iron"]})
+    clock.set(datetime(2026, 11, 1, 20, 0))  # 10/26 の週の日曜
+    complete(client, create(client, "運動2")["id"])
+    clock.set(datetime(2026, 11, 2, 9, 0))
+    body = {"week_start": "2026-10-26", "job": "冒険者"}
+    assert client.post("/api/runs", json={**body, "perks": []}).status_code == 409
+    assert client.post("/api/runs", json={**body, "perks": ["iron"]}).status_code == 201

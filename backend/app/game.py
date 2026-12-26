@@ -157,3 +157,29 @@ def unlocked_commands(counts: dict[str, int]) -> list[tuple[str, str, int]]:
         if n >= SECOND_COMMAND_AT:
             out.append((stat, second, enhance_pct(n)))
     return out
+
+
+# パーマネントスキル（SPEC「メタプログレッション」。数値は★仮。prototype の PERKS と同じ）
+@dataclass(frozen=True)
+class Perk:
+    id: str
+    name: str
+    kind: str  # passive / active
+    cost: int  # 習得に使う攻略ポイント
+    mp: int  # アクティブの消費MP（パッシブは 0）
+    description: str
+
+
+PERKS: tuple[Perk, ...] = (
+    Perk("iron", "鉄の意志", "passive", 50, 0, "最大HP +10%"),
+    Perk("wisdom", "知恵の泉", "passive", 50, 0, "最大MP +10%"),
+    Perk("star", "集中の星", "passive", 30, 0, "MND +5"),
+    Perk("elder", "先人の知恵", "passive", 80, 0, "回復薬を1個多く持って出発する"),
+    Perk("tactics", "戦術の心得", "passive", 200, 0, "タスクコマンドの装備枠 +1（2→3）"),
+    Perk("phoenix", "不死鳥の加護", "active", 150, 20, "使っておくと、このダンジョンで1度だけ倒れてもHP30%で立ち上がる"),
+    Perk("sand", "時の砂", "active", 120, 15, "このあと続けて2回行動する（1戦1回）"),
+    Perk("purify", "浄化の光", "active", 100, 10, "毒を消し、最大HPの30%を回復（1戦1回）"),
+)
+PERK_BY_ID = {p.id: p for p in PERKS}
+MAX_PASSIVE = 2
+MAX_ACTIVE = 1

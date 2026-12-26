@@ -1,10 +1,12 @@
 from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .clock import Clock
 from .game import (
+    PERKS,
+    PERK_BY_ID,
     Completion,
     WeekResult,
     compute_week,
@@ -12,8 +14,8 @@ from .game import (
     eligible_jobs,
     unlocked_commands,
 )
-from .models import RecurringTask, Task
-from .schemas import CommandOut, JobOut, RecurringOut, StatsOut, TaskOut, WeekCharacterOut
+from .models import DungeonRun, LearnedPerk, RecurringTask, Task
+from .schemas import CommandOut, JobOut, PerkOut, PerksOut, RecurringOut, StatsOut, TaskOut, WeekCharacterOut
 
 
 def weekdays_to_mask(weekdays: list[int]) -> int:
@@ -125,3 +127,33 @@ def week_character(db: Session, clock: Clock, week_start: date) -> WeekCharacter
 def eligible_job_names(db: Session, clock: Clock, week_start: date) -> set[str]:
     result = compute_week_result(db, clock, week_start)
     return {j.name for j in eligible_jobs(result.stats)}
+
+
+def equipped_perk_ids(db: Session) -> list[str]:
+    ids = db.scalars(select(LearnedPerk.perk_id).where(LearnedPerk.equipped.is_(True))).all()
+    order = [p.id for p in PERKS]
+    return sorted(ids, key=order.index)
+
+
+def perks_out(db: Session) -> PerksOut:
+    earned = db.scalar(select(func.coalesce(func.sum(DungeonRun.points), 0)))
+    learned = {lp.perk_id: lp for lp in db.scalars(select(LearnedPerk)).all()}
+    spent = sum(PERK_BY_ID[pid].cost for pid in learned if pid in PERK_BY_ID)
+    return PerksOut(
+        earned=earned,
+        spent=spent,
+        available=earned - spent,
+        perks=[
+            PerkOut(
+                id=p.id,
+                name=p.name,
+                kind=p.kind,
+                cost=p.cost,
+                mp=p.mp,
+                description=p.description,
+                learned=p.id in learned,
+                equipped=p.id in learned and learned[p.id].equipped,
+            )
+            for p in PERKS
+        ],
+    )
