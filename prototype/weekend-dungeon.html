@@ -95,7 +95,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
 .result-big.win{color:var(--gold)} .result-big.lose{color:var(--danger)}
 /* ===== バトルシーン ===== */
 .scene{
-  position:relative; height:280px; border-radius:6px; overflow:hidden;
+  position:relative; height:320px; border-radius:6px; overflow:hidden;
   background:
     radial-gradient(120% 90% at 50% 112%, #2a3354 0%, transparent 55%),
     radial-gradient(55% 40% at 76% 34%, rgba(130,150,255,.12), transparent 70%),
@@ -114,11 +114,23 @@ table.mini th{color:var(--ink-dim); font-weight:600}
     radial-gradient(55% 40% at 76% 30%, rgba(255,110,110,.14), transparent 70%),
     linear-gradient(180deg, #0a0410 0%, #180a1c 55%, #2c1024 100%);
 }
+.scene.crypt:not(.bossbg){
+  background:
+    radial-gradient(120% 90% at 50% 112%, #3a3a46 0%, transparent 55%),
+    radial-gradient(55% 40% at 76% 34%, rgba(200,190,255,.12), transparent 70%),
+    linear-gradient(180deg, #07060c 0%, #14121f 55%, #24212f 100%);
+}
+.scene.swamp:not(.bossbg){
+  background:
+    radial-gradient(120% 90% at 50% 112%, #24453a 0%, transparent 55%),
+    radial-gradient(55% 40% at 76% 34%, rgba(150,255,190,.10), transparent 70%),
+    linear-gradient(180deg, #030b09 0%, #0a1c18 55%, #133029 100%);
+}
 .sprite{position:absolute; line-height:1; user-select:none;
   filter:drop-shadow(0 12px 14px rgba(0,0,0,.55))}
-.sprite.enemy{font-size:86px; right:13%; top:17%; animation:idleFloat 3.2s ease-in-out infinite}
-.sprite.enemy.evt{animation:none; top:26%; font-size:70px}
-.sprite.hero{font-size:56px; left:9%; bottom:15%; animation:idleBreath 2.8s ease-in-out infinite}
+.sprite.enemy{font-size:86px; right:13%; top:128px; animation:idleFloat 3.2s ease-in-out infinite}
+.sprite.enemy.evt{animation:none; top:110px; font-size:70px}
+.sprite.hero{font-size:56px; left:9%; bottom:98px; animation:idleBreath 2.8s ease-in-out infinite}
 @keyframes idleFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-11px)}}
 @keyframes idleBreath{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
 .sprite.enemy.hitfx{animation:hitFlash .45s ease}
@@ -145,7 +157,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
   border-radius:6px; padding:6px 10px; z-index:4}
 #enemy-window{top:10px; right:10px; width:216px}
 #player-plate{left:10px; bottom:10px; width:206px}
-#scene-hud{position:absolute; top:10px; left:12px; font-size:11px; color:var(--ink-dim); z-index:4;
+#scene-hud{position:absolute; top:10px; left:12px; font-size:11px; color:var(--ink-dim); z-index:4; max-width:calc(100% - 245px);
   text-shadow:0 1px 3px #000}
 @media (prefers-reduced-motion:reduce){ *{transition:none!important; animation:none!important} }
 </style>
@@ -200,6 +212,10 @@ table.mini th{color:var(--ink-dim); font-weight:600}
       <div class="note" id="from-app-note" style="margin-top:8px; display:none"></div>
     </div>
     <div class="window">
+      <h2>今週のダンジョン</h2>
+      <div id="area-info"></div>
+    </div>
+    <div class="window">
       <h2>職業を選択してください</h2>
       <div id="job-list"></div>
     </div>
@@ -242,6 +258,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
           <div id="enemy-name" style="font-size:12.5px; font-weight:700"></div>
           <div class="num" id="enemy-tags" style="font-size:10px; color:var(--ink-dim)"></div>
           <div class="bar ehp" style="height:10px; margin-top:4px"><i id="ehp-bar"></i></div>
+          <div id="enemy-next" style="font-size:11px; margin-top:4px"></div>
         </div>
         <div class="sprite enemy" id="enemy-face"></div>
         <div class="sprite hero" id="hero-sp"></div>
@@ -277,7 +294,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
 
   <footer class="note">
     確定済み: 成長テーブル / 日次乗数 / HP・MP式 / ダメージ式 / 職業しきい値 / Tier1スキル / コンボ4種 / 通常攻撃(STR・INTの高い方×0.7) / タスクコマンド装備2枠（戦術の心得で3枠）。
-    仮実装（未確定）: Tier2スキル（案） ・主ステ加算の割合 0.5 ・1T防御 汎用50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の個性 ・タスクコマンドの回数（2〜3回/ダンジョン） ・雑魚HP×1.6 ・MP最低値40 ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・装備3枠パーク。
+    仮実装（未確定）: Tier2スキル（案） ・主ステ加算の割合 0.5 ・1T防御 汎用50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の種類と行動パターン ・ダンジョン3種 ・タスクコマンドの回数（2〜3回/ダンジョン） ・雑魚HP×1.6 ・MP最低値40 ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・装備3枠パーク。
     パーマネントスキル（効果・ポイント★仮。英雄の血はお助けコマンドと一緒に追加予定）。
     未実装: お助けコマンド / 難易度選択。
   </footer>
@@ -491,21 +508,101 @@ const GENERIC_SKILLS = [
   {n:'身構える', mp:3, d:'1T 被ダメージ-50%（汎用・仮）', use:g=>{g.playerEff.allCut={v:50,t:1}; g.log('身構えた。被ダメージ-50%','t-gold');}},
 ];
 
-/* ===== 敵（能力値は仮） ===== */
-/* 敵の個性（★仮）: physRes/magRes=被ダメ軽減率, evade=物理攻撃の回避率, enrage=HP半分以下で攻撃×倍率,
-   poisonAtk=攻撃が当たると毒（毎ターン最大HPの割合）, skill=周期攻撃（前のターンに予告する） */
-const FOES = [
-  {n:'スライム', f:'🟢', min:1, s:f=>({STR:6+4*f, INT:2, VIT:5+3*f, DEX:4, MND:2}), physRes:0.5, trait:'物理半減'},
-  {n:'洞窟コウモリ', f:'🦇', min:1, s:f=>({STR:5+4*f, INT:2, VIT:4+2*f, DEX:12+2*f, MND:2}), evade:0.4, trait:'物理を40%回避'},
-  {n:'ゴブリン', f:'👺', min:2, s:f=>({STR:9+5*f, INT:3, VIT:7+3*f, DEX:8, MND:3}), enrage:1.5, trait:'HP半分で激昂'},
-  {n:'魔導コケ', f:'🍄', min:2, s:f=>({STR:4, INT:9+5*f, VIT:6+3*f, DEX:4, MND:8+2*f}), type:'mag', magRes:0.5, poisonAtk:0.04, trait:'魔法半減・毒胞子'},
-  {n:'骸骨剣士', f:'💀', min:3, s:f=>({STR:12+5*f, INT:4, VIT:9+3*f, DEX:10, MND:4}),
-   skill:{n:'渾身の斬撃', every:3, mult:2.5}, trait:'3ターンごとに大技'},
-  {n:'呪術師', f:'🧙', min:4, s:f=>({STR:6, INT:14+5*f, VIT:8+3*f, DEX:8, MND:10+2*f}), type:'mag',
-   skill:{n:'呪縛の詠唱', every:2, mult:1.8}, trait:'2ターンごとに大技'},
+/* ===== 敵（能力値は仮。SPEC「敵とダンジョン」） =====
+   特性: physRes/magRes/allRes=被ダメ軽減率, evade=物理攻撃の回避率, enrage=HP半分以下で攻撃×倍率,
+         poisonAtk=攻撃が当たると毒（毎ターン最大HPの割合）, type:'mag'=通常攻撃が魔法
+   行動: acts に技を持ち、pats のどれか1つを戦闘の始めに選んで、その順番をくり返す（'atk'=通常攻撃）。
+         次の行動は敵の枠に必ず表示する。
+     mult=倍率, times=回数, mag=魔法かどうか（省略時は通常攻撃と同じ）, big=大技（前のターンに予告する）,
+     drain=与ダメージのうち回復する割合, poison=毒, mpDown=最大MPのうち減らす割合,
+     defDown/atkDown=プレイヤーの防御/攻撃を下げる%（2ターン）,
+     guard=次の行動まで被ダメ軽減%, buff=攻撃を上げる%（使った後の2行動）, heal=最大HPのうち回復する割合, flee=逃げる
+     mult が無い技は攻撃しない */
+const ATK = {n:'攻撃', mult:1.0};
+const AREAS = [
+  {id:'cave', n:'月曜の洞窟', d:'湿った岩の通路。物理が通りにくい敵と、守りを固める敵が多い。',
+   foes:[
+    {n:'スライム', f:'🟢', min:1, s:f=>({STR:6+4*f, INT:2, VIT:5+3*f, DEX:4, MND:2}), physRes:0.5, trait:'物理半減',
+     acts:{acid:{n:'溶解液', mult:0.8, defDown:25}}, pats:[['atk','atk','acid'],['acid','atk','atk','atk']]},
+    {n:'洞窟コウモリ', f:'🦇', min:1, s:f=>({STR:5+4*f, INT:2, VIT:4+2*f, DEX:12+2*f, MND:2}), evade:0.4, trait:'物理を40%回避',
+     acts:{suck:{n:'吸血', mult:0.9, drain:1}, twin:{n:'連続かみつき', mult:0.6, times:2}}, pats:[['atk','suck'],['twin','atk','atk']]},
+    {n:'ゴブリン', f:'👺', min:2, s:f=>({STR:8+4.5*f, INT:3, VIT:7+3*f, DEX:8, MND:3}), enrage:1.4, trait:'HP半分で激昂',
+     acts:{club:{n:'棍棒の大振り', mult:1.7, big:true}, howl:{n:'仲間を呼ぶ声', buff:30}}, pats:[['atk','atk','club'],['howl','atk','atk']]},
+    {n:'魔導コケ', f:'🍄', min:2, s:f=>({STR:4, INT:9+5*f, VIT:6+3*f, DEX:4, MND:8+2*f}), type:'mag', magRes:0.5, poisonAtk:0.04, trait:'魔法半減・毒胞子',
+     acts:{sun:{n:'光合成', heal:0.15}, storm:{n:'胞子の嵐', mult:1.6, big:true}}, pats:[['atk','atk','sun'],['atk','atk','storm']]},
+    {n:'洞窟グモ', f:'🕷️', min:2, s:f=>({STR:8+5*f, INT:4, VIT:6+3*f, DEX:10, MND:4}), trait:'糸と毒牙',
+     acts:{web:{n:'粘つく糸', atkDown:30}, fang:{n:'毒牙', mult:0.9, poison:0.04}}, pats:[['web','atk','atk'],['atk','fang','atk']]},
+    {n:'岩ガメ', f:'🐢', min:3, s:f=>({STR:10+4.5*f, INT:3, VIT:9+3*f, DEX:2, MND:5+2*f}), trait:'甲羅で守る',
+     acts:{shell:{n:'甲羅にこもる', guard:60}, press:{n:'のしかかり', mult:2.1, big:true}}, pats:[['atk','shell','press'],['shell','atk','press','atk']]},
+   ],
+   boss:{n:'月曜の影', f:'🌑', boss:true, hp:462, s:()=>({STR:36, INT:36, VIT:52, DEX:14, MND:28}), trait:'重い魔法の一撃',
+    acts:{doom:{n:'絶望の宣告', mult:2.0, mag:true, big:true}, slow:{n:'重い足取り', mult:0.7, atkDown:25}, blue:{n:'憂鬱', mult:0.8, mag:true, mpDown:0.12}},
+    pats:[['atk','atk','doom'],['atk','slow','doom']],
+    phase:{pat:['atk','blue','doom'], msg:'影が濃くなっていく。月曜の気配が強まった！'}}},
+
+  {id:'crypt', n:'締切の墓所', d:'期限を過ぎた者たちの墓。大技と連続攻撃が多く、守るターンの見極めが要る。',
+   foes:[
+    {n:'墓場ネズミ', f:'🐀', min:1, s:f=>({STR:5+4*f, INT:2, VIT:5+3*f, DEX:12, MND:2}), trait:'連続攻撃',
+     acts:{gnaw:{n:'かじりまくる', mult:0.45, times:3}}, pats:[['atk','gnaw'],['gnaw','atk','atk']]},
+    {n:'ゾンビ', f:'🧟', min:1, s:f=>({STR:6+4*f, INT:2, VIT:8+4*f, DEX:1, MND:2}), trait:'しぶとい',
+     acts:{grab:{n:'つかみかかる', mult:1.8, big:true}, bite:{n:'食らいつく', mult:0.9, drain:1}}, pats:[['atk','atk','grab'],['atk','bite']]},
+    {n:'亡霊', f:'👻', min:2, s:f=>({STR:3, INT:8+4.5*f, VIT:5+2*f, DEX:14, MND:6+2*f}), type:'mag', evade:0.35, trait:'物理を35%回避',
+     acts:{chill:{n:'生気吸い', mult:0.7, mpDown:0.12}, wail:{n:'すすり泣き', atkDown:30}}, pats:[['atk','chill'],['wail','atk','atk']]},
+    {n:'さまよう鎧', f:'🛡️', min:2, s:f=>({STR:8+4.5*f, INT:2, VIT:7+3*f, DEX:3, MND:2}), physRes:0.3, trait:'物理-30%',
+     acts:{guard:{n:'盾を構える', guard:50}, slam:{n:'兜割り', mult:1.9, defDown:20, big:true}}, pats:[['guard','atk','slam'],['atk','atk','guard']]},
+    {n:'骸骨剣士', f:'💀', min:3, s:f=>({STR:11+4.5*f, INT:4, VIT:9+3*f, DEX:10, MND:4}), trait:'剣技',
+     acts:{slash:{n:'渾身の斬撃', mult:2.4, big:true}, combo:{n:'二段斬り', mult:0.7, times:2}}, pats:[['atk','atk','slash'],['combo','atk','slash']]},
+    {n:'呪術師', f:'🧙', min:4, s:f=>({STR:6, INT:12+4.5*f, VIT:8+3*f, DEX:8, MND:10+2*f}), type:'mag', trait:'呪い',
+     acts:{hex:{n:'呪縛の詠唱', mult:1.8, big:true}, rot:{n:'守りを腐らせる呪い', mult:0.6, defDown:30}}, pats:[['atk','hex'],['rot','atk','hex']]},
+   ],
+   boss:{n:'締切の番人', f:'⏰', boss:true, hp:435, s:()=>({STR:37, INT:20, VIT:46, DEX:10, MND:30}), trait:'秒読みの大技',
+    acts:{final:{n:'最終通告', mult:2.5, big:true}, tick:{n:'秒針の連打', mult:0.4, times:3}, push:{n:'追い込み', buff:30}},
+    pats:[['atk','tick','atk','final'],['tick','atk','push','final']],
+    phase:{pat:['tick','atk','final'], msg:'針が速く回りはじめた。大技の間隔が短くなる！'}}},
+
+  {id:'swamp', n:'先送りの沼', d:'足を取られる泥の沼。毒・吸収・回復で長引く戦いが多い。',
+   foes:[
+    {n:'沼ガエル', f:'🐸', min:1, s:f=>({STR:6+4*f, INT:2, VIT:5+3*f, DEX:8, MND:2}), trait:'ためて跳ぶ',
+     acts:{puff:{n:'のどを膨らませる', buff:40}, jump:{n:'大ジャンプ', mult:1.7, big:true}}, pats:[['atk','atk','jump'],['puff','atk','atk']]},
+    {n:'カミナリ虫', f:'🪲', min:1, s:f=>({STR:2, INT:6+4*f, VIT:4+2.5*f, DEX:12, MND:4+f}), type:'mag', evade:0.25, trait:'魔法・物理を25%回避',
+     acts:{spark:{n:'放電', mult:0.55, times:2}}, pats:[['atk','spark'],['spark','atk','atk']]},
+    {n:'泥人形', f:'🗿', min:2, s:f=>({STR:8+4*f, INT:2, VIT:6+3*f, DEX:2, MND:2}), physRes:0.5, trait:'物理半減',
+     acts:{mud:{n:'泥をまとう', heal:0.15}, bog:{n:'泥のつぶて', mult:0.8, atkDown:25}}, pats:[['atk','atk','mud'],['bog','atk','atk']]},
+    {n:'毒ヘビ', f:'🐍', min:2, s:f=>({STR:8+4.5*f, INT:3, VIT:5+3*f, DEX:12, MND:3}), trait:'毒と締めつけ',
+     acts:{venom:{n:'毒の牙', mult:0.9, poison:0.05}, coil:{n:'締めつけ', mult:1.6, big:true}}, pats:[['venom','atk','atk'],['atk','venom','coil']]},
+    {n:'人食い花', f:'🌺', min:3, s:f=>({STR:9+4.5*f, INT:4, VIT:8+3*f, DEX:2, MND:8+2*f}), magRes:0.4, trait:'魔法-40%・吸収',
+     acts:{sweet:{n:'甘い香り', atkDown:30}, gulp:{n:'丸のみ', mult:1.5, drain:0.6, big:true}}, pats:[['atk','atk','gulp'],['sweet','atk','gulp']]},
+    {n:'沼の魔女', f:'🧙‍♀️', min:4, s:f=>({STR:5, INT:12+4.5*f, VIT:7+3*f, DEX:8, MND:10+2*f}), type:'mag', trait:'大釜の魔法',
+     acts:{brew:{n:'大釜の呪い', mult:1.8, big:true}, sip:{n:'薬をあおる', heal:0.18}, fog:{n:'まどろみの霧', mult:0.6, mpDown:0.12}}, pats:[['atk','fog','brew'],['atk','brew','sip']]},
+   ],
+   boss:{n:'先送りの沼主', f:'🐊', boss:true, hp:470, s:()=>({STR:38, INT:38, VIT:52, DEX:8, MND:32}), trait:'長引くほど手ごわい',
+    acts:{later:{n:'また今度', buff:30}, wave:{n:'泥の大波', mult:1.8, mag:true, big:true}, nap:{n:'ひと休み', heal:0.07}, chomp:{n:'かみ砕き', mult:0.9, defDown:20}},
+    pats:[['atk','later','wave','atk'],['chomp','atk','wave']],
+    phase:{pat:['nap','chomp','wave'], msg:'沼主は泥に身を沈めた。傷を癒やしながら戦うつもりだ！'}}},
 ];
-const BOSS = {n:'月曜の影', f:'🌑', s:()=>({STR:36, INT:36, VIT:52, DEX:14, MND:28}),
-  skill:{n:'絶望の宣告', every:3, mult:2.0, mag:true}, boss:true};
+/* 変異種（★仮）: 雑魚にたまに付く。強いかわりに、倒すと必ずアイテムを落とす */
+const VARIANTS = [
+  {n:'岩肌の', trait:'被ダメ-25%', mod:{allRes:0.25}},
+  {n:'荒ぶる', trait:'攻撃+20%', mod:{atkMul:1.2}},
+  {n:'吸血の', trait:'攻撃で回復', mod:{drainAll:0.3}},
+];
+const VARIANT_RATE = 0.15; // 2階から
+const PACK_RATE = 0.2;     // 2階から。別の種類の2体が続けて出る
+const PACK_HP = 0.55;
+/* めったに出ない敵。3回目の行動で逃げる。倒すとアイテムを2つ落とす */
+const GOLD = {n:'金のスライム', f:'🟡', s:f=>({STR:4+3*f, INT:2, VIT:3+2.5*f, DEX:20, MND:2}), evade:0.25, trait:'すぐ逃げる・お宝',
+  drops:2, acts:{peek:{n:'様子をうかがう'}, flee:{n:'逃げ出す', flee:true}}, pats:[['peek','atk','flee']]};
+const GOLD_RATE = 0.04;
+/* 今週のダンジョン: アプリからは週の月曜の日付で決まり、3週で一周する。単体で遊ぶときは前の週と違うものを選ぶ */
+let area = AREAS[0], lastArea = null;
+function pickArea(week){
+  if(week){
+    const weeks = Math.round((Date.parse(week+'T00:00:00Z') - Date.UTC(2026,0,5))/(7*86400000));
+    return AREAS[((weeks % AREAS.length)+AREAS.length) % AREAS.length];
+  }
+  const pool = AREAS.filter(a=>a!==lastArea);
+  return pool[Math.floor(Math.random()*pool.length)];
+}
 const FLOORS = 7; // 6フロア + ボス
 const FOE_HP_MULT = 1.6; // 雑魚の HP 倍率★。雑魚戦を2〜4ターンにして、特性を見て技を選ぶ場面を作る
 /* タスクコマンドの使用回数（★仮）。1戦1回に加えて、ダンジョン全体で回数を持つ。そのカテゴリを7件以上こなした週は3回、それ以外は2回 */
@@ -577,7 +674,7 @@ function popup(x, y, text, cls){
   p.innerHTML=text; p.style.left=x+'%'; p.style.top=y+'%';
   $('popups').appendChild(p); setTimeout(()=>p.remove(), 950);
 }
-const popE=(t,c)=>popup(58+Math.random()*10, 26+Math.random()*10, t, c);
+const popE=(t,c)=>popup(58+Math.random()*10, 46+Math.random()*10, t, c);
 const popH=(t,c)=>popup(13+Math.random()*7, 44+Math.random()*10, t, c);
 function heroFace(){
   if(picked.t===5) return '👑';
@@ -655,6 +752,10 @@ function renderPlan(){
 /* ===== 集計・職業選択 ===== */
 function enhPct(n){ return n>=4?6 : n===3?5 : n===2?3 : 0; }
 function finishWeek(){
+  area = lastArea = pickArea(FROM_APP && FROM_APP.week);
+  $('area-info').innerHTML = `<b>${area.n}</b><div class="sub" style="margin-top:4px">${area.d}</div>
+    <div class="sub" style="margin-top:4px">出る敵: ${area.foes.map(f=>`${f.f}${f.n}`).join('、')}</div>
+    <div class="sub">ボス: ${area.boss.f}${area.boss.n}（${area.boss.trait}）</div>`;
   $('final-stats').innerHTML = CATS.map(c=>
     `<dt>${c.k}（${c.cat}）</dt><dd class="num" style="color:${c.color}">${W.stats[c.k]}</dd>`).join('')
     + `<dt>完了タスク</dt><dd class="num">${W.totalTasks}件</dd>`;
@@ -769,7 +870,7 @@ function startDungeon(runId){
     skills: SKILLS[picked.n] || GENERIC_SKILLS,
     taskCmds: eqSel.map(i=>cmdRows[i]),
     cmdLeft: Object.fromEntries(eqSel.map(i=>[cmdRows[i].cmd.n, cmdUses(cmdRows[i].n)])),
-    log:(m,cls)=>say(m,cls), runId,
+    log:(m,cls)=>say(m,cls), runId, seen:new Set(),
   };
   MSG.q.length=0; MSG.busy=false; MSG.onDone=null;
   $('msg-text').innerHTML='';
@@ -777,7 +878,8 @@ function startDungeon(runId){
   const f=$('enemy-face'); f.className='sprite enemy'; f.textContent='';
   $('enemy-window').style.display='none';
   $('scene').classList.remove('bossbg');
-  G.log(`${picked.n}はダンジョンに足を踏み入れた……`,'t-gold');
+  AREAS.forEach(a=>$('scene').classList.toggle(a.id, a===area));
+  G.log(`${picked.n}は「${area.n}」に足を踏み入れた……`,'t-gold');
   show('sc-dungeon');
   nextFloor();
 }
@@ -796,11 +898,10 @@ function setCmds(list){
 function nextFloor(){
   G.floor++;
   hudUpdate();
-  if(G.floor>=FLOORS){ startBattle(BOSS); return; }
+  if(G.floor>=FLOORS){ startBattle(area.boss); return; }
   const r = Math.random();
   if(r<0.60) {
-    const pool = FOES.filter(f=>f.min<=G.floor);
-    startBattle(pool[Math.floor(Math.random()*pool.length)]);
+    encounter();
   } else if(r<0.75){
     const item = Math.random()<0.6?'回復薬':'マナの水';
     G.items[item]++;
@@ -823,6 +924,28 @@ function nextFloor(){
     hudUpdate(); afterFloorMenu(false);
   }
 }
+/** まだ出ていない種類から選ぶ。出つくしたら最初から */
+function drawFoe(){
+  const pool = area.foes.filter(f=>f.min<=G.floor);
+  let rest = pool.filter(f=>!G.seen.has(f.n));
+  if(!rest.length){ pool.forEach(f=>G.seen.delete(f.n)); rest = pool; }
+  const foe = rest[Math.floor(Math.random()*rest.length)];
+  G.seen.add(foe.n);
+  return foe;
+}
+function encounter(){
+  if(Math.random()<GOLD_RATE){ startBattle(GOLD); return; }
+  const r = G.floor>=2 ? Math.random() : 1;
+  const foe = drawFoe();
+  if(r<PACK_RATE){
+    let mate = drawFoe();
+    if(mate===foe) mate = area.foes.find(f=>f!==foe && f.min<=G.floor);
+    startBattle(foe, {pack:true, next:mate});
+  } else if(r<PACK_RATE+VARIANT_RATE){
+    const v = VARIANTS[Math.floor(Math.random()*VARIANTS.length)];
+    startBattle({...foe, ...v.mod, n:v.n+foe.n, trait:`${foe.trait}・${v.trait}`, drops:1});
+  } else startBattle(foe);
+}
 function afterFloorMenu(fromBattle){
   if(fromBattle){
     const h=Math.round(G.st.VIT*1.0), m=Math.round(G.st.MND*0.5);
@@ -837,28 +960,57 @@ function afterFloorMenu(fromBattle){
 }
 
 /* ===== バトル ===== */
-function startBattle(tpl){
+/** opt.pack=2体組の1体（HPが低い）, opt.next=続けて出る敵, opt.chained=2体目（バフや使ったコマンドは引き継ぐ） */
+function startBattle(tpl, opt={}){
   const es = tpl.s(G.floor);
-  G.enemy = { tpl, st:es, hp: tpl.boss? es.VIT*6+150 : Math.round((es.VIT*4+30)*FOE_HP_MULT), name:tpl.n, turn:0 };
+  Object.keys(es).forEach(k=>{ es[k]=Math.round(es[k]); });
+  if(tpl.atkMul){ es.STR=Math.round(es.STR*tpl.atkMul); es.INT=Math.round(es.INT*tpl.atkMul); }
+  G.enemy = { tpl, st:es, hp: tpl.boss ? tpl.hp : Math.round((es.VIT*4+30)*FOE_HP_MULT*(opt.pack?PACK_HP:1)), name:tpl.n, turn:0,
+    pat: tpl.pats[Math.floor(Math.random()*tpl.pats.length)] };
   G.enemy.maxhp = G.enemy.hp;
-  G.playerEff={}; G.enemyEff={}; G.usedSand=false; G.usedPurify=false; G.extraAct=0; G.usedCmds=new Set(); G.firedCombos=new Set(); G.stoleThisBattle=false; G.pTurn=0;
+  G.nextFoe = opt.next || null;
+  G.enemyEff={};
+  if(!opt.chained){ G.playerEff={}; G.usedSand=false; G.usedPurify=false; G.extraAct=0; G.usedCmds=new Set(); G.firedCombos=new Set(); G.stoleThisBattle=false; G.pTurn=0; }
   const f=$('enemy-face'); f.className='sprite enemy'; f.textContent=tpl.f;
   $('scene').classList.toggle('bossbg', !!tpl.boss);
   $('enemy-window').style.display='block';
   $('enemy-name').textContent=tpl.n;
   $('enemy-tags').textContent=`STR ${es.STR} / INT ${es.INT} / DEF ${DEF(es)} / RES ${RES(es)}`+(tpl.trait?` / ${tpl.trait}`:'');
-  G.log(`${tpl.n} があらわれた！`, tpl.boss?'t-gold':'');
+  $('enemy-next').textContent='';
+  if(opt.chained) G.log(`続けて ${tpl.n} が襲いかかってきた！`);
+  else if(opt.next) G.log(`${tpl.n} と ${opt.next.n} があらわれた！ まずは ${tpl.n} が相手だ`);
+  else G.log(`${tpl.n} があらわれた！`, tpl.boss||tpl===GOLD?'t-gold':'');
   drawEnemyHP();
   setCmds([]);
   waitMsgs(battleMenu);
 }
+const isSilenced = ()=> !!(G.enemyEff.silence && G.enemyEff.silence.t>0);
+/** 敵が次にする行動。封印中は通常攻撃になる */
+function plannedAct(e){ const k=e.pat[e.turn % e.pat.length]; return k==='atk' ? ATK : e.tpl.acts[k]; }
+function nextAct(e){ return isSilenced() ? ATK : plannedAct(e); }
+function actHint(a){
+  const h=[];
+  if(a.mult && a!==ATK) h.push(a.times ? `${a.times}回攻撃` : `威力${a.mult}`);
+  if(a.guard) h.push('守り'); if(a.buff) h.push('攻撃アップ'); if(a.heal) h.push('回復');
+  if(a.drain) h.push('吸収'); if(a.poison) h.push('毒'); if(a.mpDown) h.push('MP減'); if(a.defDown) h.push('防御ダウン'); if(a.atkDown) h.push('攻撃ダウン');
+  return h.length ? `（${h.join('・')}）` : '';
+}
+function drawNext(){
+  const a=nextAct(G.enemy), el=$('enemy-next');
+  el.textContent = `次の行動 ${a.n}${actHint(a)}`;
+  el.style.color = a.big ? 'var(--danger)' : 'var(--ink-dim)';
+}
 function drawEnemyHP(){ $('ehp-bar').style.width=Math.max(0,G.enemy.hp/G.enemy.maxhp*100)+'%'; }
 function eff(o,k){ return o[k] && o[k].t>0 ? o[k].v||true : (o[k]===true?true:0); }
+/** 敵の守り・変異種の硬さ・自分にかかった攻撃ダウンをまとめた、与ダメージの倍率 */
+function foeCut(){
+  return (1-(eff(G.enemyEff,'guard')||0)/100) * (1-(G.enemy.tpl.allRes||0)) * (1-(eff(G.playerEff,'pAtkDown')||0)/100);
+}
 function bindHelpers(){
   G.enh = k => 1 + enhPct(W.weekCount[k])/100;
   G.hitP = (mult, label, critBonus=0, critMult=1.5, atkAdd=0) => {
     let def = DEF(G.enemy.st) * (1 - (eff(G.enemyEff,'defDown')||0)/100);
-    let m = mult * (1 + (eff(G.playerEff,'atkUp')||0)/100);
+    let m = mult * (1 + (eff(G.playerEff,'atkUp')||0)/100) * foeCut();
     let d = dmgCalc(G.st.STR+atkAdd, def, m);
     if(G.playerEff.critNext){ critBonus += G.playerEff.critNext; G.playerEff.critNext=0; }
     const sure = G.playerEff.sureCrit || critBonus>=100;
@@ -881,7 +1033,7 @@ function bindHelpers(){
   };
   G.hitM = (mult, label, atkAdd=0) => {
     let res = RES(G.enemy.st) * (1 - (eff(G.enemyEff,'defDown')||0)/100);
-    let m = mult * (1 + (eff(G.playerEff,'matkUp')||0)/100);
+    let m = mult * (1 + (eff(G.playerEff,'matkUp')||0)/100) * foeCut();
     if(G.playerEff.focus){ m*=2.0; G.playerEff.focus=false; G.log('集中の効果！','t-gold'); }
     let d = dmgCalc(G.st.INT+atkAdd, res, m);
     if(G.enemy.tpl.magRes) d = Math.max(1, Math.round(d*(1-G.enemy.tpl.magRes)));
@@ -897,6 +1049,7 @@ function bindHelpers(){
 }
 function battleMenu(){
   bindHelpers();
+  drawNext();
   const cmds=[];
   const magBasic = G.st.INT > G.st.STR;
   cmds.push({label:magBasic?'⚔ 攻撃（魔弾）':'⚔ 攻撃（斬撃）', sub:'通常攻撃 ×0.7（MP0・高い方の攻撃ステを参照）',
@@ -948,7 +1101,7 @@ function playerAct(fn){
   });
 }
 function enemyTurn(){
-  const e=G.enemy, es=e.st;
+  const e=G.enemy;
   if(G.playerEff.pPoison && G.playerEff.pPoison.t>0){
     const pd=Math.max(1,Math.round(maxHP(G.st)*G.playerEff.pPoison.v));
     G.hp-=pd; popH(pd,'dmg'); G.log(`毒が体を蝕む。<span class="t-dmg">${pd}</span> ダメージ`,'t-dim'); hudUpdate();
@@ -961,52 +1114,89 @@ function enemyTurn(){
     drawEnemyHP();
     if(e.hp<=0){ winBattle(); return; }
   }
+  const planned=plannedAct(e), act=nextAct(e);
   e.turn++;
   const tpl=e.tpl;
-  const silenced = G.enemyEff.silence && G.enemyEff.silence.t>0;
-  let mag = tpl.type==='mag';
-  let mult=1.0, label=`${e.name}の攻撃`;
-  if(tpl.skill && !silenced && e.turn % tpl.skill.every === 0){
-    mult=tpl.skill.mult; label=`${e.name}の${tpl.skill.n}`; mag = tpl.skill.mag!==undefined?tpl.skill.mag:mag;
-    G.log(`${e.name} は力を溜めて——`,'t-dim');
-  } else if(tpl.skill && silenced && e.turn % tpl.skill.every === 0){
-    G.log(`${e.name} はスキルを封じられている！`,'t-gold');
+  if(act!==planned) G.log(`${e.name} は「${planned.n}」を封じられている！`,'t-gold');
+  if(tpl.enrage && !e.enraged && e.hp <= e.maxhp/2){ e.enraged=true; G.log(`${e.name} は怒り狂った！ 攻撃力が上がった`,'t-dmg'); }
+  if(act.flee){
+    G.log(`${e.name} は逃げ出した！`,'t-dim'); showEvent('💨'); afterFloorMenu(true); return;
   }
-  if(tpl.enrage && e.hp <= e.maxhp/2){
-    mult*=tpl.enrage;
-    if(!e.enraged){ e.enraged=true; G.log(`${e.name} は怒り狂った！ 攻撃力が上がった`,'t-dmg'); }
+  if(act.mult){ if(!enemyHit(e, act)){ lose(); return; } }
+  else {
+    G.log(`${e.name} の${act.n}！`, act.guard||act.buff||act.heal?'t-gold':'');
+    fxc($('enemy-face'),'elunge',450);
+    if(act.atkDown||act.defDown) debuffPlayer(act);
   }
-  fxc($('enemy-face'),'elunge',450);
-  const evade = G.playerEff.evadeAll ? 100 : Math.min(75, G.st.DEX*0.4 + (eff(G.playerEff,'evadeUp')||0));
-  if(Math.random()*100 < evade){
-    popH('MISS','miss');
-    G.log(`${label}！ しかし ${picked.n} はひらりとかわした`,'t-gold');
-  } else {
+  // t は使ったターンの終わりに1減るので +1 する
+  if(act.guard){ G.enemyEff.guard={v:act.guard,t:2}; G.log(`次の行動まで ${e.name} へのダメージ-${act.guard}%`,'t-dim'); }
+  if(act.buff){ G.enemyEff.atkUp={v:act.buff,t:3}; G.log(`${e.name} の攻撃+${act.buff}%（2ターン）`,'t-dmg'); }
+  if(act.heal) enemyHeal(e, e.maxhp*act.heal);
+  tickEffects();
+  if(tpl.phase && !e.phased && e.hp <= e.maxhp/2){
+    e.phased=true; e.pat=tpl.phase.pat; e.turn=0; G.log(tpl.phase.msg,'t-dmg');
+  }
+  if(nextAct(e).big) G.log(`${e.name} は大技の構えに入った……（次のターン ${nextAct(e).n}）`,'t-dmg');
+  waitMsgs(battleMenu);
+}
+function enemyHeal(e, amt){
+  const h=Math.min(e.maxhp-e.hp, Math.round(amt));
+  if(h<=0) return;
+  e.hp+=h; popE('+'+h,'heal'); G.log(`${e.name} のHPが <span class="t-heal">${h}</span> 回復した`); drawEnemyHP();
+}
+function debuffPlayer(act){
+  if(act.atkDown){ G.playerEff.pAtkDown={v:act.atkDown,t:3}; G.log(`${picked.n} の攻撃-${act.atkDown}%（2ターン）`,'t-dmg'); }
+  if(act.defDown){ G.playerEff.pDefDown={v:act.defDown,t:3}; G.log(`${picked.n} の防御-${act.defDown}%（2ターン）`,'t-dmg'); }
+}
+/** 敵の攻撃。回数ぶん当て、1回でも当たれば追加効果が付く。倒れたら false */
+function enemyHit(e, act){
+  const tpl=e.tpl, es=e.st;
+  const mag = act.mag!==undefined ? act.mag : tpl.type==='mag';
+  const mult = act.mult * (e.enraged?tpl.enrage:1) * (1+(eff(G.enemyEff,'atkUp')||0)/100);
+  const name = act===ATK ? `${e.name}の攻撃` : `${e.name}の${act.n}`;
+  if(act.big) G.log(`${e.name} は力を溜めて——`,'t-dim');
+  let landed=0;
+  for(let i=0;i<(act.times||1);i++){
+    let label=name;
+    fxc($('enemy-face'),'elunge',450);
+    const evade = G.playerEff.evadeAll ? 100 : Math.min(75, G.st.DEX*0.4 + (eff(G.playerEff,'evadeUp')||0));
+    if(Math.random()*100 < evade){
+      popH('MISS','miss');
+      G.log(`${label}！ しかし ${picked.n} はひらりとかわした`,'t-gold');
+      continue;
+    }
     const atkStat = mag? es.INT : es.STR;
     const atkDown = 1 - (eff(G.enemyEff,'atkDown')||0)/100;
-    const defv = mag? RES(G.st) : DEF(G.st);
+    const defv = (mag? RES(G.st) : DEF(G.st)) * (1-(eff(G.playerEff,'pDefDown')||0)/100);
     let d = dmgCalc(atkStat*atkDown, defv, mult);
     if(Math.random()<0.05) { d=Math.round(d*1.5); label+='（会心）'; }
-    let cut = (eff(G.playerEff,'allCut')||0) + (!mag ? (eff(G.playerEff,'physCut')||0) : (eff(G.playerEff,'magCut')||0));
+    const cut = (eff(G.playerEff,'allCut')||0) + (!mag ? (eff(G.playerEff,'physCut')||0) : (eff(G.playerEff,'magCut')||0));
     if(cut) d = Math.round(d*(1-Math.min(75,cut)/100));
+    const dealt=d;
     if(G.playerEff.manaShield && G.playerEff.manaShield.t>0 && G.mp>0){
       const toMp = Math.min(G.mp, Math.round(d*0.5));
       G.mp-=toMp; d-=toMp;
       G.log(`魔力の盾が ${toMp} を肩代わり`,'t-mp');
     }
-    G.hp-=d;
+    G.hp-=d; landed+=dealt;
     fxc($('scene'),'shakefx',450); popH(d,'dmg');
     G.log(`${label}！ <span class="t-dmg">${d}</span> のダメージを受けた`);
-    if(tpl.poisonAtk && !(G.playerEff.pPoison && G.playerEff.pPoison.t>0)){
-      G.playerEff.pPoison={v:tpl.poisonAtk, t:3}; G.log('毒を浴びた！（2ターン）','t-dmg');
-    }
     hudUpdate();
-    if(!tryRevive()){ lose(); return; }
+    if(!tryRevive()) return false;
   }
-  tickEffects();
-  if(tpl.skill && !(G.enemyEff.silence && G.enemyEff.silence.t>0) && (e.turn+1) % tpl.skill.every === 0)
-    G.log(`${e.name} は大技の構えに入った……（次のターン ${tpl.skill.n}）`,'t-dmg');
-  waitMsgs(battleMenu);
+  if(!landed) return true;
+  const poison = act.poison || tpl.poisonAtk;
+  if(poison && !(G.playerEff.pPoison && G.playerEff.pPoison.t>0)){
+    G.playerEff.pPoison={v:poison, t:3}; G.log('毒を浴びた！（2ターン）','t-dmg');
+  }
+  if(act.mpDown){
+    const m=Math.min(G.mp, Math.round(maxMP(G.st)*act.mpDown));
+    if(m>0){ G.mp-=m; popH('-'+m,'mp'); G.log(`MPが <span class="t-mp">${m}</span> 減った`); hudUpdate(); }
+  }
+  debuffPlayer(act);
+  const drain=(act.drain||0)+(tpl.drainAll||0);
+  if(drain) enemyHeal(e, landed*drain);
+  return true;
 }
 function tickEffects(){
   [G.playerEff, G.enemyEff].forEach(o=>{
@@ -1020,6 +1210,8 @@ function winBattle(){
   G.kills++;
   $('enemy-face').classList.add('die');
   G.log(`${G.enemy.name} を倒した！`,'t-gold');
+  for(let i=0;i<(G.enemy.tpl.drops||0);i++) G.addItem(Math.random()<0.6?'回復薬':'マナの水');
+  if(G.nextFoe){ const foe=G.nextFoe; setCmds([]); waitMsgs(()=>startBattle(foe,{pack:true, chained:true})); return; }
   if(boss){ G.points+=50; waitMsgs(()=>setTimeout(()=>finish(true), 400)); return; }
   afterFloorMenu(true);
 }
@@ -1033,6 +1225,7 @@ function finish(win){
   $('result-kv').innerHTML = `
     <dt>職業</dt><dd>${picked.n}（Tier ${picked.t}）</dd>
     <dt>今週の完了タスク</dt><dd class="num">${W.totalTasks}件</dd>
+    <dt>ダンジョン</dt><dd>${area.n}</dd>
     <dt>到達フロア</dt><dd class="num">${G.floor} / ${FLOORS}</dd>
     <dt>撃破数</dt><dd class="num">${G.kills}体</dd>
     <dt>獲得攻略ポイント</dt><dd class="num" style="color:var(--gold)">${G.points} pt</dd>
