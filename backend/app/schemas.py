@@ -92,3 +92,59 @@ class AnalyzeOut(BaseModel):
     available: bool  # タスク解析のモデルが設定されているか
     category: Category | None = None
     subtasks: list[SubtaskOut] = []
+
+
+class JobOut(BaseModel):
+    tier: int
+    name: str
+    description: str
+
+
+class CommandOut(BaseModel):
+    stat: Category
+    name: str
+    enhance_pct: int  # 同カテゴリ完了数による強化（累計％）
+
+
+class WeekCharacterOut(BaseModel):
+    week_start: date  # 月曜
+    week_end: date  # 日曜
+    stats: dict[str, int]
+    counts: dict[str, int]  # カテゴリごとの完了数（1日3件を超えた分は数えない）
+    total: int
+    jobs: list[JobOut]  # 条件を満たす職業（Tier の高い順。冒険者を含む）
+    commands: list[CommandOut]  # 解禁されたタスクコマンド
+
+
+class RunStart(BaseModel):
+    week_start: date
+    job: str = Field(min_length=1, max_length=20)
+
+
+class RunFinish(BaseModel):
+    cleared: bool
+    floor: int = Field(ge=0, le=7)  # プロトタイプは 6 フロア + ボス
+    kills: int = Field(ge=0, le=100)
+    points: int = Field(ge=0, le=1000)
+
+
+class RunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    week_start: date
+    job: str
+    status: Literal["started", "cleared", "failed"]
+    floor: int
+    kills: int
+    points: int
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class CharacterOut(BaseModel):
+    current: WeekCharacterOut  # 今週（まだ伸びる。お試しでのみ出撃できる）
+    last: WeekCharacterOut  # 先週（日曜が終わって確定。出撃できる）
+    last_run: RunOut | None  # 先週のキャラの出撃記録。あればもう出撃できない
+    total_points: int  # これまでに獲得した攻略ポイントの合計
+    history: list[RunOut]  # 過去の出撃（新しい順、最大10件）
