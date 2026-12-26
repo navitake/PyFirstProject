@@ -44,7 +44,25 @@ export type WeekCharacter = {
   commands: { stat: Stat; name: string; enhance_pct: number }[];
 };
 
-export type Character = { current: WeekCharacter; last: WeekCharacter };
+export type Run = {
+  id: number;
+  week_start: string;
+  job: string;
+  status: "started" | "cleared" | "failed";
+  floor: number;
+  kills: number;
+  points: number;
+  started_at: string;
+  finished_at: string | null;
+};
+
+export type Character = {
+  current: WeekCharacter;
+  last: WeekCharacter;
+  last_run: Run | null;
+  total_points: number;
+  history: Run[];
+};
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;

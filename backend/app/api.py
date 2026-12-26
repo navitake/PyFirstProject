@@ -1,13 +1,13 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .analyzer import get_analyzer
 from .clock import Clock, get_clock
 from .db import get_db
-from .models import RecurringTask, Task
+from .models import DungeonRun, RecurringTask, Task
 from .schemas import (
     AnalyzeIn,
     AnalyzeOut,
@@ -17,6 +17,9 @@ from .schemas import (
     RecurringCreate,
     RecurringOut,
     RecurringUpdate,
+    RunFinish,
+    RunOut,
+    RunStart,
     StatsOut,
     SubtaskOut,
     TaskCreate,
@@ -29,6 +32,7 @@ from .services import (
     ensure_recurring_instances,
     recurring_out,
     task_out,
+    eligible_job_names,
     week_character,
     weekdays_to_mask,
 )
@@ -146,10 +150,48 @@ def week_stats(db: Session = Depends(get_db), clock: Clock = Depends(get_clock))
 def character(db: Session = Depends(get_db), clock: Clock = Depends(get_clock)):
     """今週の見込みと、確定した先週のキャラクター（SPEC「アプリとダンジョンのつなぎ方」）"""
     week_start = clock.week_start()
+    last_start = week_start - timedelta(days=7)
     return CharacterOut(
         current=week_character(db, clock, week_start),
-        last=week_character(db, clock, week_start - timedelta(days=7)),
+        last=week_character(db, clock, last_start),
+        last_run=db.scalar(select(DungeonRun).where(DungeonRun.week_start == last_start)),
+        total_points=db.scalar(select(func.coalesce(func.sum(DungeonRun.points), 0))),
+        history=db.scalars(select(DungeonRun).order_by(DungeonRun.week_start.desc()).limit(10)).all(),
     )
+
+
+@router.post("/runs", response_model=RunOut, status_code=201)
+def start_run(body: RunStart, db: Session = Depends(get_db), clock: Clock = Depends(get_clock)):
+    """先週のキャラで出撃する。1週につき1回だけ（キャラは1回の挑戦で消滅する）"""
+    last_start = clock.week_start() - timedelta(days=7)
+    if body.week_start != last_start:
+        raise HTTPException(422, "出撃できるのは先週のキャラだけです")
+    if db.scalar(select(DungeonRun).where(DungeonRun.week_start == last_start)):
+        raise HTTPException(409, "先週のキャラはもう出撃しました。次の週のキャラを育てましょう")
+    if body.job not in eligible_job_names(db, clock, last_start):
+        raise HTTPException(422, "その職業は先週のステータスでは選べません")
+    run = DungeonRun(
+        week_start=last_start, job=body.job, status="started", started_at=clock.now_utc()
+    )
+    db.add(run)
+    db.commit()
+    return run
+
+
+@router.post("/runs/{run_id}/finish", response_model=RunOut)
+def finish_run(
+    run_id: int, body: RunFinish, db: Session = Depends(get_db), clock: Clock = Depends(get_clock)
+):
+    run = db.get(DungeonRun, run_id)
+    if run is None:
+        raise HTTPException(404, "出撃の記録が見つかりません")
+    if run.status != "started":
+        raise HTTPException(409, "この出撃の結果はもう記録されています")
+    run.status = "cleared" if body.cleared else "failed"
+    run.floor, run.kills, run.points = body.floor, body.kills, body.points
+    run.finished_at = clock.now_utc()
+    db.commit()
+    return run
 
 
 @router.get("/recurring", response_model=list[RecurringOut])

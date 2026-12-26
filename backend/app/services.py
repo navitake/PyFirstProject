@@ -120,3 +120,8 @@ def week_character(db: Session, clock: Clock, week_start: date) -> WeekCharacter
         jobs=[JobOut(tier=j.tier, name=j.name, description=j.description) for j in eligible_jobs(result.stats)],
         commands=[CommandOut(stat=s, name=n, enhance_pct=p) for s, n, p in unlocked_commands(counts)],
     )
+
+
+def eligible_job_names(db: Session, clock: Clock, week_start: date) -> set[str]:
+    result = compute_week_result(db, clock, week_start)
+    return {j.name for j in eligible_jobs(result.stats)}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useShell } from "@/components/AppShell";
-import { api, type Character, type WeekCharacter } from "@/lib/api";
+import { api, type Character, type Run, type WeekCharacter } from "@/lib/api";
 import { CATEGORIES, STATS } from "@/lib/categories";
 
 function md(iso: string) {
@@ -22,7 +22,30 @@ function dungeonUrl(w: WeekCharacter, kind: "last" | "trial") {
   return `/dungeon#${p.toString()}`;
 }
 
-function WeekCard({ w, kind }: { w: WeekCharacter; kind: "last" | "trial" }) {
+const FLOORS = 7; // プロトタイプは 6 フロア + ボス
+
+function runLabel(r: Run) {
+  if (r.status === "cleared") return "クリア";
+  if (r.status === "failed") return r.floor >= FLOORS ? "ボスに敗北" : `フロア${r.floor}で力尽きた`;
+  return "途中で終わった（結果が届いていない）";
+}
+
+function RunResult({ r }: { r: Run }) {
+  return (
+    <div className={`run-result ${r.status}`}>
+      <div className="run-head">
+        <strong>{r.job}</strong>
+        <span>{runLabel(r)}</span>
+      </div>
+      <div className="hint num">
+        撃破 {r.kills}体 ・ 攻略ポイント {r.points}pt
+      </div>
+      <p className="hint">このキャラは役目を終えました。次の出撃は今週のキャラが日曜に確定してからです。</p>
+    </div>
+  );
+}
+
+function WeekCard({ w, kind, run }: { w: WeekCharacter; kind: "last" | "trial"; run?: Run | null }) {
   return (
     <section className="card">
       <div className="card-head">
@@ -65,12 +88,16 @@ function WeekCard({ w, kind }: { w: WeekCharacter; kind: "last" | "trial" }) {
         )}
       </p>
 
-      {kind === "last" ? (
+      {kind === "last" && run ? (
+        <RunResult r={run} />
+      ) : kind === "last" ? (
         <>
           <a className="btn primary block" href={dungeonUrl(w, "last")}>
             このステータスでダンジョンへ
           </a>
-          <p className="hint">職業とタスクコマンドの装備は、ダンジョン側の画面で選びます。</p>
+          <p className="hint">
+            出撃は1週につき1回で、出発した時点でこのキャラを使ったことになります。職業とタスクコマンドの装備は、ダンジョン側の画面で選びます。
+          </p>
         </>
       ) : (
         <>
@@ -104,9 +131,29 @@ export default function CharacterPage() {
         <p className="empty">読み込み中…</p>
       ) : (
         <>
-          <WeekCard w={ch.last} kind="last" />
+          <WeekCard w={ch.last} kind="last" run={ch.last_run} />
           <WeekCard w={ch.current} kind="trial" />
-          <p className="hint">ダンジョンの結果はまだアプリに記録されません。同じ週のキャラで何度でも挑めます。</p>
+          <section className="card">
+            <div className="card-head">
+              <h2>これまでの冒険</h2>
+              <span className="num total-pt">{ch.total_points}pt</span>
+            </div>
+            {ch.history.length === 0 ? (
+              <p className="hint">まだ出撃していません。</p>
+            ) : (
+              <ul className="run-list">
+                {ch.history.map((r) => (
+                  <li key={r.id} className={r.status}>
+                    <span className="date num">{md(r.week_start)}の週</span>
+                    <span>{r.job}</span>
+                    <span className="run-status">{runLabel(r)}</span>
+                    <span className="num">{r.points}pt</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="hint">攻略ポイントは、今後パーマネントスキルの習得に使う予定です。</p>
+          </section>
         </>
       )}
     </>
