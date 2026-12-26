@@ -57,3 +57,21 @@ def test_stat_caps_at_80():
     # 1週間では 80 に届かないので、日数を増やして上限で止まることだけ確かめる
     result = compute_week(completions("MND", [3] * 30))
     assert result.stats["MND"] == 80
+
+
+def test_jobs_and_commands_from_week():
+    from app.game import counted_by_category, eligible_jobs, unlocked_commands
+
+    day = date(2026, 10, 26)
+    comps = [
+        Completion(i, "STR", datetime(2026, 10, 26, 9, i), day) for i in range(5)
+    ] + [Completion(10, "INT", datetime(2026, 10, 26, 10, 0), day)]
+    result = compute_week(comps)
+    counts = counted_by_category(result)
+    assert counts["STR"] == 3  # 4件目以降は数えない
+    assert counts["INT"] == 1
+    assert [c[1] for c in unlocked_commands(counts)] == ["重撃", "連撃", "弱点分析"]
+    assert [j.name for j in eligible_jobs(result.stats)] == ["冒険者"]  # STR 10
+    assert [j.name for j in eligible_jobs({"STR": 30, "INT": 20, "VIT": 0, "DEX": 0, "MND": 0})] == [
+        "魔法剣士", "剣聖", "戦士", "魔法使い", "冒険者",
+    ]

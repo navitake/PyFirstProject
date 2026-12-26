@@ -197,6 +197,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
       <div class="eyebrow">SUNDAY NIGHT</div>
       <h2>日曜終了 — ステータス確定</h2>
       <div class="kv" id="final-stats"></div>
+      <div class="note" id="from-app-note" style="margin-top:8px; display:none"></div>
     </div>
     <div class="window">
       <h2>職業を選択してください</h2>
@@ -224,6 +225,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
     <div class="window" style="text-align:center">
       <button class="primary" id="btn-depart" style="font-size:15px; padding:10px 28px">ダンジョンへ出発する ▸</button>
       <div class="sub" style="margin-top:6px">出発は強制です。戻ることはできない。</div>
+      <div class="note" id="depart-note" style="margin-top:8px; display:none; text-align:left"></div>
     </div>
   </section>
 
@@ -658,7 +660,32 @@ function pickJob(job){
 }
 
 /* ===== ダンジョン ===== */
-function depart(){
+/* アプリから持ち込んだ先週のキャラは、出撃した時点でアプリに記録する（1週1回）。お試し出撃と単体のプロトタイプは記録しない */
+async function appRequest(path, body){
+  const res = await fetch('/api'+path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  let data = null; try{ data = await res.json(); }catch(e){}
+  if(!res.ok) throw new Error((data && typeof data.detail==='string') ? data.detail : `エラーが起きました（${res.status}）`);
+  return data;
+}
+let departing = false;
+async function depart(){
+  if(departing) return;
+  let runId = null;
+  if(FROM_APP && FROM_APP.kind==='last'){
+    const note = $('depart-note');
+    departing = true;
+    try{
+      runId = (await appRequest('/runs', {week_start:FROM_APP.week, job:picked.n})).id;
+      note.style.display='none';
+    }catch(e){
+      note.textContent = `出撃できませんでした: ${e.message}`;
+      note.style.display='block';
+      return;
+    }finally{ departing = false; }
+  }
+  startDungeon(runId);
+}
+function startDungeon(runId){
   const s = {...W.stats};
   G = {
     st:s, hp:maxHP(s), mp:maxMP(s), floor:0, points:0, kills:0,
@@ -666,7 +693,7 @@ function depart(){
     skills: SKILLS[picked.n] || GENERIC_SKILLS,
     taskCmds: eqSel.map(i=>cmdRows[i]),
     cmdLeft: Object.fromEntries(eqSel.map(i=>[cmdRows[i].cmd.n, cmdUses(cmdRows[i].n)])),
-    log:(m,cls)=>say(m,cls),
+    log:(m,cls)=>say(m,cls), runId,
   };
   MSG.q.length=0; MSG.busy=false; MSG.onDone=null;
   $('msg-text').innerHTML='';
@@ -931,8 +958,51 @@ function finish(win){
     <dt>今週の完了タスク</dt><dd class="num">${W.totalTasks}件</dd>
     <dt>到達フロア</dt><dd class="num">${G.floor} / ${FLOORS}</dd>
     <dt>撃破数</dt><dd class="num">${G.kills}体</dd>
-    <dt>獲得攻略ポイント</dt><dd class="num" style="color:var(--gold)">${G.points} pt</dd>`;
+    <dt>獲得攻略ポイント</dt><dd class="num" style="color:var(--gold)">${G.points} pt</dd>
+    <dt>アプリへの記録</dt><dd id="result-saved">${G.runId ? '送信中…' : FROM_APP ? 'お試しなので記録しない' : '—'}</dd>`;
+  if(G.runId){
+    appRequest(`/runs/${G.runId}/finish`, {cleared:win, floor:Math.min(G.floor, FLOORS), kills:G.kills, points:G.points})
+      .then(()=>{ $('result-saved').textContent='記録しました'; })
+      .catch(e=>{ $('result-saved').textContent=`記録できませんでした（${e.message}）`; });
+  }
+  $('btn-retry').textContent = FROM_APP ? 'アプリに戻る' : '翌月曜 — 新しい週を始める';
   show('sc-result');
+}
+
+/* ===== アプリから持ち込んだ週 =====
+   タスク管理アプリ（frontend の「キャラ」画面）が URL の # に今週・先週のステータスを載せて開く。
+   例: #from=app&kind=last&week=2026-11-23&s=30,0,10,5,0&c=7,0,2,1,0
+   s はステータス、c はカテゴリごとの完了数（1日3件を超えた分は数えない）。どちらも STR,INT,VIT,DEX,MND の順。
+   kind=trial は週の途中のお試し出撃。どちらも結果はアプリに記録しない。 */
+let FROM_APP = null;
+function parseFromApp(hash){
+  const p = new URLSearchParams(hash.replace(/^#/,''));
+  if(p.get('from')!=='app') return null;
+  const nums = (key, max)=>{
+    const a = (p.get(key)||'').split(',').map(x=>Number(x));
+    return a.length===CATS.length && a.every(x=>Number.isInteger(x)&&x>=0&&x<=max) ? a : null;
+  };
+  const s = nums('s', 80), c = nums('c', 21);
+  if(!s || !c) return null;
+  const week = /^\d{4}-\d{2}-\d{2}$/.test(p.get('week')||'') ? p.get('week') : '';
+  return { kind: p.get('kind')==='trial' ? 'trial' : 'last', week, s, c };
+}
+function loadFromApp(){
+  const d = parseFromApp(location.hash);
+  if(!d) return false;
+  FROM_APP = d;
+  newWeekSilent();
+  CATS.forEach((cat,i)=>{ W.stats[cat.k]=d.s[i]; W.weekCount[cat.k]=d.c[i]; });
+  W.totalTasks = d.c.reduce((a,b)=>a+b,0);
+  W.day = 7;
+  const note = $('from-app-note');
+  const wk = d.week ? `${+d.week.slice(5,7)}/${+d.week.slice(8,10)}の週` : '';
+  note.textContent = d.kind==='trial'
+    ? `タスク管理アプリから持ち込んだ${wk}の途中のステータスです（お試し出撃。結果は記録されません）。`
+    : `タスク管理アプリから持ち込んだ${wk}のステータスです。`;
+  note.style.display = 'block';
+  finishWeek();
+  return true;
 }
 
 /* ===== プリセット ===== */
@@ -970,9 +1040,9 @@ addEventListener('keydown', e=>{ if(e.key===' '||e.key==='Enter'){ if(MSG.busy){
 $('btn-next-day').onclick = nextDay;
 $('btn-redo-day').onclick = redoDay;
 $('btn-depart').onclick = depart;
-$('btn-retry').onclick = newWeek;
+$('btn-retry').onclick = ()=>{ if(FROM_APP){ location.href='/character'; return; } newWeek(); };
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>runPreset(b.dataset.preset));
-newWeek();
+if(!loadFromApp()) newWeek();
 </script>
 </body>
 </html>

@@ -165,3 +165,57 @@ def test_validation(client):
 def test_analyze_reports_unavailable_without_model(client):
     r = client.post("/api/analyze", json={"text": "部屋を片付ける"})
     assert r.json() == {"available": False, "category": None, "subtasks": []}
+
+
+def test_character_shows_current_and_last_week(client, clock):
+    # 先週（2026-10-19〜25）の日曜に運動を4件、学習を1件
+    clock.set(datetime(2026, 10, 25, 20, 0))
+    for i in range(4):
+        complete(client, create(client, f"運動{i}")["id"])
+    complete(client, create(client, "読書", category="INT")["id"])
+    # 今週の月曜に仕事を1件
+    clock.set(datetime(2026, 10, 26, 9, 0))
+    complete(client, create(client, "報告書", category="DEX")["id"])
+
+    r = client.get("/api/character").json()
+    last, current = r["last"], r["current"]
+    assert last["week_start"] == "2026-10-19" and last["week_end"] == "2026-10-25"
+    assert last["stats"]["STR"] == 10 and last["stats"]["INT"] == 5
+    assert last["counts"]["STR"] == 3  # 上限を超えた4件目は数えない
+    assert last["total"] == 4
+    assert [c["name"] for c in last["commands"]] == ["重撃", "連撃", "弱点分析"]
+    assert last["jobs"][-1]["name"] == "冒険者"
+    assert current["stats"]["DEX"] == 5 and current["stats"]["STR"] == 0
+    assert [c["name"] for c in current["commands"]] == ["精密打撃"]
+
+
+def test_dungeon_run_once_per_week(client, clock):
+    clock.set(datetime(2026, 10, 25, 20, 0))  # 先週の日曜に運動を3件
+    for i in range(3):
+        complete(client, create(client, f"運動{i}")["id"])
+    clock.set(datetime(2026, 10, 26, 9, 0))
+
+    # 今週のキャラ（お試し）は記録できない
+    assert client.post("/api/runs", json={"week_start": "2026-10-26", "job": "冒険者"}).status_code == 422
+    # ステータスが足りない職業は選べない（STR 10）
+    assert client.post("/api/runs", json={"week_start": "2026-10-19", "job": "戦士"}).status_code == 422
+
+    r = client.post("/api/runs", json={"week_start": "2026-10-19", "job": "冒険者"})
+    assert r.status_code == 201, r.text
+    run = r.json()
+    assert run["status"] == "started"
+    # 2回目の出撃はできない
+    assert client.post("/api/runs", json={"week_start": "2026-10-19", "job": "冒険者"}).status_code == 409
+
+    ch = client.get("/api/character").json()
+    assert ch["last_run"]["status"] == "started"
+
+    body = {"cleared": False, "floor": 3, "kills": 4, "points": 30}
+    r = client.post(f"/api/runs/{run['id']}/finish", json=body)
+    assert r.json()["status"] == "failed"
+    assert client.post(f"/api/runs/{run['id']}/finish", json=body).status_code == 409
+
+    ch = client.get("/api/character").json()
+    assert ch["last_run"]["points"] == 30
+    assert ch["total_points"] == 30
+    assert [h["week_start"] for h in ch["history"]] == ["2026-10-19"]

@@ -35,3 +35,20 @@ class Task(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+
+
+class DungeonRun(Base):
+    """週1回の本番の出撃（SPEC「ダンジョンの結果の記録」）。お試し出撃は記録しない"""
+
+    __tablename__ = "dungeon_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, unique=True)  # どの週のキャラか（月曜）
+    job: Mapped[str] = mapped_column(String(20))
+    # started: 出撃して結果がまだ届いていない（途中で閉じたら失敗扱いで表示する）/ cleared / failed
+    status: Mapped[str] = mapped_column(String(10))
+    floor: Mapped[int] = mapped_column(Integer, default=0)
+    kills: Mapped[int] = mapped_column(Integer, default=0)
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
