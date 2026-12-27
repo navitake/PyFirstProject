@@ -299,7 +299,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
 
   <footer class="note">
     確定済み: 成長テーブル / 日次乗数 / HP・MP式 / ダメージ式 / 職業しきい値 / Tier1スキル / コンボ4種 / 通常攻撃(STR・INTの高い方×0.7) / タスクコマンド装備2枠（戦術の心得で3枠）。
-    仮実装（未確定）: Tier2スキル（案） ・主ステ加算の割合 0.5 ・防御65%・払うの持ち方（職業・スキル・MP） ・アイテム ・2T軽減 汎用50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の種類と行動パターン ・ダンジョン3種 ・タスクコマンドの回数（2〜3回/ダンジョン） ・雑魚HP×1.6 ・MP最低値40 ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・アイテムの出やすさ ・装備3枠パーク。
+    仮実装（未確定）: Tier1以外の職業スキル（案） ・主ステ加算の割合 0.5 ・防御65%・払うの持ち方（職業・スキル・MP） ・アイテム ・2T軽減 冒険者50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の種類と行動パターン ・ダンジョン3種 ・タスクコマンドの回数（2〜3回/ダンジョン） ・雑魚HP×1.6 ・MP最低値40 ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・アイテムの出やすさ ・装備3枠パーク。
     パーマネントスキル（効果・ポイント★仮。英雄の血はお助けコマンドと一緒に追加予定）。
     未実装: お助けコマンド / 難易度選択。
   </footer>
@@ -377,8 +377,10 @@ function usePerk(g, p){
 /** HP が 0 になったときの立ち直り。立ち上がれたら true */
 function tryRevive(){
   if(G.hp>0) return true;
+  if(G.playerEff.undying){ G.hp=1; G.log(`${picked.n} は倒れない！ HP1で踏みとどまった`,'t-gold'); hudUpdate(); return true; }
   if(G.playerEff.revive){
-    G.playerEff.revive=false; G.hp=Math.round(maxHP(G.st)*0.5);
+    const rate=G.playerEff.revive; // 立ち上がるときのHPの割合
+    G.playerEff.revive=false; G.hp=Math.round(maxHP(G.st)*rate);
     popH('+'+G.hp,'heal'); G.log(`加護の光が ${picked.n} を包み、立ち上がった！`,'t-heal'); hudUpdate(); return true;
   }
   if(G.phoenix){
@@ -461,7 +463,6 @@ const SKILLS = {
   ],
 };
 /* ===== Tier2 職業スキル（案・仮。SPEC「Tier 2 職業スキル（案）」準拠） ===== */
-const DRAFT_SKILL_JOBS = new Set(['剣聖','大魔道士','聖職者','忍者','禅師']);
 Object.assign(SKILLS, {
   '剣聖':[
     {n:'居合斬り', mp:5, d:'STR×1.6 物理・会心+25%', use:g=>g.hitP(1.6,'居合斬り',25)},
@@ -479,7 +480,7 @@ Object.assign(SKILLS, {
     {n:'聖槌', mp:5, d:'(STR+VIT×0.5)×1.4 物理', use:g=>g.hitP(1.4,'聖槌',0,1.5,g.st.VIT*MAIN_ADD)},
     {n:'聖光', mp:9, d:'INT×1.8 魔法 + 敵攻撃-10%(2T)', use:g=>{g.hitM(1.8,'聖光'); if(g.enemy.hp>0){g.enemyEff.atkDown={v:10,t:2}; g.log('聖なる光に敵がひるむ。攻撃-10%','t-gold');}}},
     {n:'ハイヒール', mp:10, d:'HP回復 VIT×4.5', use:g=>g.heal(g.st.VIT*4.5,'ハイヒール')},
-    {n:'リザレクション', mp:12, d:'この戦闘中、HP0で1度だけHP50%で復活', use:g=>{g.playerEff.revive=true; g.log('加護の光が宿った。倒れても1度だけ立ち上がれる','t-heal');}},
+    {n:'リザレクション', mp:12, d:'この戦闘中、HP0で1度だけHP50%で復活', use:g=>{g.playerEff.revive=0.5; g.log('加護の光が宿った。倒れても1度だけ立ち上がれる','t-heal');}},
   ],
   '忍者':[
     {n:'奇襲', mp:6, d:'(STR+DEX×0.5)×1.3 物理・最初のターンなら×2.6', use:g=>{ const first=g.pTurn===0; if(first) g.log('先手を取った！','t-gold'); g.hitP(first?2.6:1.3,'奇襲',0,1.5,g.st.DEX*MAIN_ADD); }},
@@ -506,12 +507,126 @@ Object.assign(SKILLS, {
     }},
   ],
 });
-const GENERIC_SKILLS = [
-  {n:'がむしゃら', mp:4, d:'STR×1.4 物理（汎用・仮）', use:g=>g.hitP(1.4,'がむしゃら')},
-  {n:'ひらめき', mp:6, d:'INT×1.4 魔法（汎用・仮）', use:g=>g.hitM(1.4,'ひらめき')},
-  {n:'深呼吸', mp:6, d:'HP回復 VIT×2（汎用・仮）', use:g=>g.heal(g.st.VIT*2,'深呼吸')},
-  {n:'身構える', mp:3, d:'2T 被ダメージ-50%（汎用・仮）', use:g=>{g.playerEff.allCut={v:50,t:2}; g.log('身構えた。被ダメージ-50%（2ターン）','t-gold');}},
-];
+/* ===== Tier0・Tier3〜5 職業スキル（案・仮。SPEC「Tier 3 職業スキル（案）」ほか準拠） =====
+   once:true は1戦1回。STR も INT も主ステでない複合職は、主ステ2つ×DUO_ADD を攻撃力に足す */
+const DUO_ADD = 0.3;
+const duo = (g,a,b) => (g.st[a]+g.st[b])*DUO_ADD;
+/** 物理と魔法を1発ずつ */
+function hitBoth(g, p, m, label){ g.hitP(p, label+'・剣'); if(g.enemy.hp>0) g.hitM(m, label+'・魔'); }
+/** 使った後の n 行動、物理と魔法の両方を上げる */
+function buffBoth(g, v, n, msg){ g.playerEff.atkUp={v,t:BUFF_T(n)}; g.playerEff.matkUp={v,t:BUFF_T(n)}; g.log(`${msg} 物理・魔法+${v}%`,'t-gold'); }
+function foeDown(g, atk, def, t, msg){
+  if(g.enemy.hp<=0) return;
+  if(atk) g.enemyEff.atkDown={v:atk,t}; if(def) g.enemyEff.defDown={v:def,t};
+  g.log(`${msg} ${[atk&&`攻撃-${atk}%`, def&&`防御-${def}%`].filter(Boolean).join('・')}`,'t-gold');
+}
+Object.assign(SKILLS, {
+  '冒険者':[
+    {n:'がむしゃら', mp:4, d:'STR×1.4 物理', use:g=>g.hitP(1.4,'がむしゃら')},
+    {n:'ひらめき', mp:6, d:'INT×1.4 魔法', use:g=>g.hitM(1.4,'ひらめき')},
+    {n:'深呼吸', mp:6, d:'HP回復 VIT×2', use:g=>g.heal(g.st.VIT*2,'深呼吸')},
+    {n:'身構える', mp:3, d:'2T 被ダメージ-50%', use:g=>{g.playerEff.allCut={v:50,t:2}; g.log('身構えた。被ダメージ-50%（2ターン）','t-gold');}},
+  ],
+  /* --- Tier 3 --- */
+  '魔法剣士':[
+    {n:'魔法剣', mp:6, d:'STR×0.9 物理 + INT×0.9 魔法', use:g=>hitBoth(g,0.9,0.9,'魔法剣')},
+    {n:'雷鳴剣', mp:12, d:'STR×1.2 物理 + INT×1.2 魔法', use:g=>hitBoth(g,1.2,1.2,'雷鳴剣')},
+    {n:'魔力付与', mp:7, d:'次の3行動 物理・魔法+67%', use:g=>buffBoth(g,BUFF3,3,'剣が魔力を帯びて輝く！')},
+    {n:'魔装の鎧', mp:5, d:'2T 被物理-40%・被魔法-60%', use:g=>{g.playerEff.physCut={v:40,t:2}; g.playerEff.magCut={v:60,t:2}; g.log('魔力の鎧をまとった。被物理-40%・被魔法-60%（2ターン）','t-gold');}},
+  ],
+  'パラディン':[
+    {n:'聖剣', mp:6, d:'STR×1.6 物理 + HP回復 VIT×0.5', use:g=>{g.hitP(1.6,'聖剣'); g.heal(g.st.VIT*0.5,'聖剣の光');}},
+    {n:'シールドバッシュ', mp:8, d:'(STR+VIT×0.5)×1.3 物理 + 敵攻撃-15%(2T)', use:g=>{g.hitP(1.3,'シールドバッシュ',0,1.5,g.st.VIT*MAIN_ADD); foeDown(g,15,0,2,'敵がよろめいた。');}},
+    {n:'鉄壁', mp:5, d:'2T 被物理-70%・被魔法-50%', use:g=>{g.playerEff.physCut={v:70,t:2}; g.playerEff.magCut={v:50,t:2}; g.log('盾の陰に身を固めた。被物理-70%・被魔法-50%（2ターン）','t-gold');}},
+    {n:'聖なる誓い', mp:9, d:'3T 行動のたびにHP回復 VIT×1.2', use:g=>{g.playerEff.regen={v:Math.round(g.st.VIT*1.2),t:3,n:'誓いの光'}; g.log('誓いの光が傷をいやし続ける','t-heal');}},
+  ],
+  '竜騎士':[
+    {n:'竜槍', mp:5, d:'STR×1.5 物理・会心+20%', use:g=>g.hitP(1.5,'竜槍',20)},
+    {n:'ジャンプ', mp:9, d:'このターン必ず回避し、次の自分の番に STR×2.7 物理で急降下（反撃されない）', use:g=>{g.playerEff.evadeAll={t:1}; g.playerEff.dive=true; g.log('空高く跳び上がった！','t-gold');}},
+    {n:'竜の咆哮', mp:6, d:'3T 敵攻撃-20%・敵防御-20%', use:g=>foeDown(g,20,20,3,'竜の咆哮に敵がすくむ。')},
+    {n:'竜の血', mp:6, d:'次の3行動 物理攻撃+67%', use:g=>{g.playerEff.atkUp={v:BUFF3,t:BUFF_T(3)}; g.log(`竜の血がたぎる！ 物理攻撃+${BUFF3}%`,'t-gold');}},
+  ],
+  '英雄':[
+    {n:'勇猛の剣', mp:5, d:'STR×1.5 物理・HP半分以下なら必ず会心', use:g=>g.hitP(1.5,'勇猛の剣', g.hp<=maxHP(g.st)/2?100:0)},
+    {n:'起死回生', mp:10, d:'STR×1.7 物理。HPが減っているほど強く、最大×3.4', use:g=>g.hitP(1.7*(2-g.hp/maxHP(g.st)),'起死回生')},
+    {n:'不屈', mp:8, once:true, d:'2T HPが1より減らない（1戦1回）', use:g=>{g.playerEff.undying={t:2}; g.log('何があっても倒れない！（2ターン）','t-gold');}},
+    {n:'闘志', mp:6, d:'次の3行動 物理攻撃+67%', use:g=>{g.playerEff.atkUp={v:BUFF3,t:BUFF_T(3)}; g.log(`闘志が燃え上がる！ 物理攻撃+${BUFF3}%`,'t-gold');}},
+  ],
+  '賢者':[
+    {n:'賢者の光', mp:7, d:'INT×1.7 魔法 + HP回復 VIT×0.8', use:g=>{g.hitM(1.7,'賢者の光'); g.heal(g.st.VIT*0.8,'賢者の光');}},
+    {n:'四大元素', mp:12, d:'INT×2.3 魔法', use:g=>g.hitM(2.3,'四大元素')},
+    {n:'癒しの知恵', mp:9, d:'HP回復 VIT×3 + 2T 被ダメージ-25%', use:g=>{g.heal(g.st.VIT*3,'癒しの知恵'); g.playerEff.allCut={v:25,t:2}; g.log('守りの術も重ねた。被ダメージ-25%（2ターン）','t-gold');}},
+    {n:'叡智', mp:6, d:'次の3行動 魔法ダメージ+67%', use:g=>{g.playerEff.matkUp={v:BUFF3,t:BUFF_T(3)}; g.log(`叡智がひらめく。魔法ダメージ+${BUFF3}%`,'t-gold');}},
+  ],
+  '召喚士':[
+    {n:'シルフ', mp:7, d:'INT×0.95 魔法 ×2回', use:g=>{g.hitM(0.95,'シルフの風刃・一'); if(g.enemy.hp>0) g.hitM(0.95,'シルフの風刃・二');}},
+    {n:'サラマンダー', mp:9, d:'3T 行動のたびに INT×0.8 魔法で追撃（呼んだターンから。反射されない）', use:g=>{g.playerEff.spirit={v:0.8,t:3,n:'サラマンダー'}; g.log('火の精霊サラマンダーがあらわれた！','t-gold');}},
+    {n:'ウンディーネ', mp:8, d:'3T 行動のたびにHP回復 INT×1', use:g=>{g.playerEff.regen={v:g.st.INT,t:3,n:'ウンディーネの癒し'}; g.log('水の精霊ウンディーネが寄りそう','t-heal');}},
+    {n:'同時召喚', mp:10, once:true, d:'このあと続けて2回行動する（1戦1回）', use:g=>{g.extraAct+=2; g.log('精霊たちが一斉に動きだす。続けて2回行動できる！','t-gold');}},
+  ],
+  '星術師':[
+    {n:'流星', mp:7, d:'INT×1.8 魔法', use:g=>g.hitM(1.8,'流星')},
+    {n:'星落とし', mp:13, d:'INT×2.4 魔法', use:g=>g.hitM(2.4,'星落とし')},
+    {n:'凶星', mp:7, d:'3T 敵攻撃-25%・敵防御-25%', use:g=>foeDown(g,25,25,3,'凶星が敵を照らす。')},
+    {n:'吉星', mp:8, d:'次の3行動 魔法ダメージ+67% + 3T 被ダメージ-20%', use:g=>{g.playerEff.matkUp={v:BUFF3,t:BUFF_T(3)}; g.playerEff.allCut={v:20,t:3}; g.log(`吉星が味方した。魔法ダメージ+${BUFF3}%・被ダメージ-20%`,'t-gold');}},
+  ],
+  '武闘家':[
+    {n:'連環拳', mp:5, d:'(STR+VIT×0.3+DEX×0.3)×0.5 物理 ×3回', use:g=>{for(let i=0;i<3&&g.enemy.hp>0;i++) g.hitP(0.5,'連環拳・'+'一二三'[i],0,1.5,duo(g,'VIT','DEX'));}},
+    {n:'発勁', mp:9, d:'(STR+VIT×0.3+DEX×0.3)×1.7 物理。敵の守りと物理耐性を無視', use:g=>g.hitP(1.7,'発勁',0,1.5,duo(g,'VIT','DEX'),{through:true})},
+    {n:'見切り', mp:5, d:'2T 回避+40%・次の物理の会心+40%', use:g=>{g.playerEff.evadeUp={v:40,t:2}; g.playerEff.critNext=40; g.log('敵の動きを見切った。回避+40%','t-gold');}},
+    {n:'気功', mp:8, d:'HP回復 VIT×3', use:g=>g.heal(g.st.VIT*3,'気功')},
+  ],
+  '聖者':[
+    {n:'戒めの杖', mp:5, d:'(STR+VIT×0.3+MND×0.3)×1.2 物理', use:g=>g.hitP(1.2,'戒めの杖',0,1.5,duo(g,'VIT','MND'))},
+    {n:'慈悲の光', mp:8, d:'(INT+VIT×0.3+MND×0.3)×1.1 魔法・与ダメの30%HP回復', use:g=>{const d=g.hitM(1.1,'慈悲の光',duo(g,'VIT','MND')); g.heal(d*0.3,'慈悲の光');}},
+    {n:'大いなる癒し', mp:12, d:'HP回復 VIT×2+MND×1', use:g=>g.heal(g.st.VIT*2+g.st.MND,'大いなる癒し')},
+    {n:'蘇生の奇跡', mp:14, d:'この戦闘中、HP0で1度だけHP60%で復活', use:g=>{g.playerEff.revive=0.6; g.log('奇跡の光が宿った。倒れても1度だけ立ち上がれる','t-heal');}},
+  ],
+  'レンジャー':[
+    {n:'連射', mp:5, d:'(STR+DEX×0.3+MND×0.3)×0.45 物理 ×3回', use:g=>{for(let i=0;i<3&&g.enemy.hp>0;i++) g.hitP(0.45,'連射・'+'一二三'[i],0,1.5,duo(g,'DEX','MND'));}},
+    {n:'精霊の矢', mp:8, d:'(INT+DEX×0.3+MND×0.3)×1.3 魔法', use:g=>g.hitM(1.3,'精霊の矢',duo(g,'DEX','MND'))},
+    {n:'罠を張る', mp:10, once:true, d:'敵の次の行動を止める（1戦1回）', use:g=>{g.enemyEff.trap=true; g.log('足もとに罠を張った','t-gold');}},
+    {n:'鷹の目', mp:7, d:'次の3行動 物理・魔法+40%・物理が必ず当たる', use:g=>{buffBoth(g,40,3,'鷹の目が獲物をとらえた！'); g.playerEff.sureHit={t:BUFF_T(3)};}},
+  ],
+  /* --- Tier 4 --- */
+  '勇者':[
+    {n:'光の剣', mp:6, d:'(STR+INT×0.5)×1.5 物理', use:g=>g.hitP(1.5,'光の剣',0,1.5,g.st.INT*MAIN_ADD)},
+    {n:'天雷', mp:12, d:'(INT+STR×0.5)×2.1 魔法', use:g=>g.hitM(2.1,'天雷',g.st.STR*MAIN_ADD)},
+    {n:'勇気', mp:7, d:'次の3行動 物理・魔法+67%', use:g=>buffBoth(g,BUFF3,3,'勇気がわき上がる！')},
+    {n:'希望の灯', mp:10, d:'HP回復 VIT×3 + 2T 被ダメージ-30%', use:g=>{g.heal(g.st.VIT*3,'希望の灯'); g.playerEff.allCut={v:30,t:2}; g.log('希望の灯が体を包む。被ダメージ-30%（2ターン）','t-gold');}},
+  ],
+  /* --- Tier 5（しきい値65には今の成長では届かない） --- */
+  '覇王':[
+    {n:'覇王斬', mp:7, d:'STR×1.8 物理', use:g=>g.hitP(1.8,'覇王斬')},
+    {n:'天地砕き', mp:15, d:'(STR+VIT×0.5)×2.4 物理', use:g=>g.hitP(2.4,'天地砕き',0,1.5,g.st.VIT*MAIN_ADD)},
+    {n:'覇気', mp:7, d:'3T 敵攻撃-30%・敵防御-20%', use:g=>foeDown(g,30,20,3,'覇気が敵を押しつぶす。')},
+    {n:'不動の構え', mp:8, d:'2T 被ダメージ-50%・受けたダメージと同じだけ跳ね返す', use:g=>{g.playerEff.allCut={v:50,t:2}; g.playerEff.thorns={v:100,t:2}; g.log('不動の構え。被ダメージ-50%、受けたぶんを跳ね返す（2ターン）','t-gold');}},
+  ],
+  '魔神':[
+    {n:'魔神剣', mp:8, d:'STR×1.0 物理 + INT×1.0 魔法', use:g=>hitBoth(g,1.0,1.0,'魔神剣')},
+    {n:'終焉の炎', mp:18, d:'STR×1.6 物理 + INT×1.6 魔法', use:g=>hitBoth(g,1.6,1.6,'終焉の炎')},
+    {n:'魔神化', mp:9, d:'次の3行動 物理・魔法+100%', use:g=>buffBoth(g,100,3,'魔神の力を解き放った！')},
+    {n:'魂喰らい', mp:9, d:'INT×1.4 魔法・与ダメの60%HP回復', use:g=>{const d=g.hitM(1.4,'魂喰らい'); g.heal(d*0.6,'魂喰らい');}},
+  ],
+  '光神官':[
+    {n:'神光', mp:9, d:'INT×1.9 魔法 + 敵攻撃-15%(2T)', use:g=>{g.hitM(1.9,'神光'); foeDown(g,15,0,2,'神の光に敵がひるむ。');}},
+    {n:'天罰', mp:17, d:'INT×2.8 魔法', use:g=>g.hitM(2.8,'天罰')},
+    {n:'完全回復', mp:16, d:'HP全回復', use:g=>g.heal(maxHP(g.st)-g.hp,'完全回復')},
+    {n:'神の加護', mp:18, d:'3T 被ダメージ-30% + この戦闘中、HP0で1度だけHP全快で復活', use:g=>{g.playerEff.allCut={v:30,t:3}; g.playerEff.revive=1; g.log('神の加護が宿った。被ダメージ-30%、倒れても1度だけ立ち上がれる','t-heal');}},
+  ],
+  '幽冥王':[
+    {n:'幽冥の刃', mp:6, d:'(STR+DEX×0.3+MND×0.3)×1.8 物理・会心+20%', use:g=>g.hitP(1.8,'幽冥の刃',20,1.5,duo(g,'DEX','MND'))},
+    {n:'冥府の門', mp:13, d:'(INT+DEX×0.3+MND×0.3)×2.6 魔法', use:g=>g.hitM(2.6,'冥府の門',duo(g,'DEX','MND'))},
+    {n:'幻影', mp:7, d:'2T 回避+60%', use:g=>{g.playerEff.evadeUp={v:60,t:2}; g.log('姿が幻のようにゆらぐ。回避+60%','t-gold');}},
+    {n:'魂縛り', mp:11, d:'2T 敵はスキルを使えない・敵攻撃-20%', use:g=>{g.enemyEff.silence={t:2}; g.log('敵の魂を縛った。スキル封印（2ターン）','t-gold'); foeDown(g,20,0,2,'縛られた敵の力が抜けていく。');}},
+  ],
+  '絶対者':[
+    {n:'絶対の一撃', mp:9, d:'STR×1.1 物理 + INT×1.1 魔法', use:g=>hitBoth(g,1.1,1.1,'絶対の一撃')},
+    {n:'万象崩壊', mp:18, d:'(INT+STR×0.5)×2.5 魔法', use:g=>g.hitM(2.5,'万象崩壊',g.st.STR*MAIN_ADD)},
+    {n:'絶対領域', mp:8, d:'2T 被ダメージ-70%', use:g=>{g.playerEff.allCut={v:70,t:2}; g.log('絶対領域を展開した。被ダメージ-70%（2ターン）','t-gold');}},
+    {n:'超越', mp:12, d:'HP回復 VIT×2 + 次の3行動 物理・魔法+67%', use:g=>{g.heal(g.st.VIT*2,'超越'); buffBoth(g,BUFF3,3,'限界を超えた！');}},
+  ],
+});
 
 /* ===== 「払う」の持ち方（SPEC「払う」。数値は★仮） =====
    DISPEL_JOBS は「払う」コマンドをいつでも使える。ほかの職業は、払う+別の効果のスキルを5つ目の候補に持ち、
@@ -524,13 +639,24 @@ const DISPEL_SKILLS = {
   '剣聖':     {n:'破邪の太刀', mp:8, d:'払う + STR×1.2 物理', use:g=>{dispel('邪気を断ち切った！'); g.hitP(1.2,'破邪の太刀');}},
   '大魔道士': {n:'ディスペル', mp:9, d:'払う + INT×1.3 魔法', use:g=>{dispel('術式を打ち消した！'); g.hitM(1.3,'ディスペル');}},
   '忍者':     {n:'空蝉の術',   mp:8, d:'払う + このターン必ず回避', use:g=>{dispel('身代わりを残して抜け出した！'); g.playerEff.evadeAll={t:1};}},
+  '冒険者':   {n:'仕切り直し', mp:6, d:'払う + HP回復 VIT×1', use:g=>{dispel('ひと呼吸おいて立て直した！'); g.heal(g.st.VIT,'仕切り直し');}},
+  '魔法剣士': {n:'断魔剣',     mp:8, d:'払う + STR×0.6 物理 + INT×0.6 魔法', use:g=>{dispel('魔を断つ刃がひらめいた！'); hitBoth(g,0.6,0.6,'断魔剣');}},
+  'パラディン':{n:'清めの盾',  mp:7, d:'払う + 2T 被ダメージ-40%', use:g=>{dispel('盾の光が穢れをはじいた！'); g.playerEff.allCut={v:40,t:2}; g.log('盾を構えた。被ダメージ-40%（2ターン）','t-gold');}},
+  '竜騎士':   {n:'竜翼の風',   mp:7, d:'払う + STR×0.8 物理 + 2T 回避+20%', use:g=>{dispel('竜の翼が風を巻き起こした！'); g.hitP(0.8,'竜翼の風'); g.playerEff.evadeUp={v:20,t:2}; g.log('風をまとった。回避+20%','t-gold');}},
+  '英雄':     {n:'奮い立つ',   mp:7, d:'払う + 次の物理攻撃が必ず会心', use:g=>{dispel('己を奮い立たせた！'); g.playerEff.sureCrit=true; g.log('次の物理攻撃は必ず会心','t-gold');}},
+  '召喚士':   {n:'ウィスプ',   mp:8, d:'払う + HP回復 INT×1.5', use:g=>{dispel('光の精霊が闇を払った！'); g.heal(g.st.INT*1.5,'ウィスプの光');}},
+  '武闘家':   {n:'気合一閃',   mp:7, d:'払う + 次の3行動 物理攻撃+40%', use:g=>{dispel('気合いで弾き飛ばした！'); g.playerEff.atkUp={v:40,t:BUFF_T(3)}; g.log('気がみなぎる。物理攻撃+40%','t-gold');}},
+  'レンジャー':{n:'破魔の矢',  mp:7, d:'払う + (INT+DEX×0.3+MND×0.3)×1.0 魔法', use:g=>{dispel('破魔の矢が呪いを射抜いた！'); g.hitM(1.0,'破魔の矢',duo(g,'DEX','MND'));}},
+  '覇王':     {n:'王の号令',   mp:9, d:'払う + 次の3行動 物理攻撃+67%', use:g=>{dispel('王の号令がすべてを退けた！'); g.playerEff.atkUp={v:BUFF3,t:BUFF_T(3)}; g.log(`物理攻撃+${BUFF3}%`,'t-gold');}},
+  '魔神':     {n:'呪詛返し',   mp:9, d:'払う + INT×1.0 魔法 + 敵攻撃-25%(2T)', use:g=>{dispel('呪いをそのまま突き返した！'); g.hitM(1.0,'呪詛返し'); foeDown(g,25,0,2,'呪いが敵をむしばむ。');}},
+  '幽冥王':   {n:'霧化',       mp:9, d:'払う + このターン必ず回避・次の物理の会心+50%', use:g=>{dispel('体を霧に変えてすり抜けた！'); g.playerEff.evadeAll={t:1}; g.playerEff.critNext=50;}},
+  '絶対者':   {n:'掌握',       mp:10, d:'払う + INT×1.6 魔法', use:g=>{dispel('場のすべてを掌握した！'); g.hitM(1.6,'掌握');}},
 };
-const GENERIC_DISPEL = {n:'仕切り直し', mp:6, d:'払う + HP回復 VIT×1（汎用・仮）', use:g=>{dispel('ひと呼吸おいて立て直した！'); g.heal(g.st.VIT,'仕切り直し');}};
 const SKILL_SLOTS = 4;
 /** その職業が選べるスキル。「払う」コマンドを持つ職業は4つ、ほかは払う系を足した5つ */
 function skillPool(job){
-  const base = SKILLS[job.n] || GENERIC_SKILLS;
-  return DISPEL_JOBS.has(job.n) ? base : [...base, DISPEL_SKILLS[job.n] || GENERIC_DISPEL];
+  const base = SKILLS[job.n];
+  return DISPEL_JOBS.has(job.n) ? base : [...base, DISPEL_SKILLS[job.n]];
 }
 
 /* ===== 敵（能力値は仮。SPEC「敵とダンジョン」） =====
@@ -569,7 +695,7 @@ const AREAS = [
     {n:'岩ガメ', f:'🐢', min:3, s:f=>({STR:10+4.5*f, INT:3, VIT:9+3*f, DEX:2, MND:5+2*f}), trait:'甲羅で守る',
      acts:{shell:{n:'甲羅にこもる', guard:60}, spike:{n:'トゲの甲羅', counter:'phys'}, press:{n:'のしかかり', mult:3.3, big:true}}, pats:[['atk','shell','press'],['spike','atk','press','atk']]},
    ],
-   boss:{n:'月曜の影', f:'🌑', boss:true, hp:485, s:()=>({STR:42, INT:42, VIT:52, DEX:14, MND:28}), trait:'重い魔法の一撃',
+   boss:{n:'月曜の影', f:'🌑', boss:true, hp:525, s:()=>({STR:44, INT:44, VIT:52, DEX:14, MND:28}), trait:'重い魔法の一撃',
     acts:{doom:{n:'絶望の宣告', mult:3.3, mag:true, big:true}, seal:{n:'憂鬱の刻印', mult:0.5, mag:true, mark:0.4}, sleep:{n:'二度寝の誘い', heal:0.12, brk:0.08}, veil:{n:'影の衣', guard:50, keep:true}, blue:{n:'憂鬱', mult:0.8, mag:true, mpDown:0.12}},
     pats:[['atk','sleep','atk','doom'],['veil','atk','atk','doom']],
     phase:{pat:['seal','atk','blue','doom'], msg:'影が濃くなっていく。月曜の気配が強まった！'}}},
@@ -589,7 +715,7 @@ const AREAS = [
     {n:'呪術師', f:'🧙', min:4, s:f=>({STR:6, INT:12+4.5*f, VIT:8+3*f, DEX:8, MND:10+2*f}), type:'mag', trait:'呪い',
      acts:{hex:{n:'呪縛の詠唱', mult:3.0, big:true, brk:0.2}, rot:{n:'むしばむ呪い', mult:0.6, curse:0.07}}, pats:[['atk','hex'],['rot','atk','hex']]},
    ],
-   boss:{n:'締切の番人', f:'⏰', boss:true, hp:445, s:()=>({STR:43, INT:20, VIT:46, DEX:10, MND:30}), trait:'秒読みの大技',
+   boss:{n:'締切の番人', f:'⏰', boss:true, hp:480, s:()=>({STR:45, INT:20, VIT:46, DEX:10, MND:30}), trait:'秒読みの大技',
     acts:{final:{n:'最終通告', mult:3.5, big:true}, force:{n:'強制執行', mult:2.3, big:true, brk:0.08, pierce:true}, tick:{n:'秒針の連打', mult:0.4, times:3}, late:{n:'延滞の呪い', mult:0.5, curse:0.07}, push:{n:'追い込み', buff:40, keep:true}},
     pats:[['late','tick','atk','final'],['tick','force','push','final']],
     phase:{pat:['force','push','tick','final'], msg:'針が速く回りはじめた。大技の間隔が短くなる！'}}},
@@ -609,7 +735,7 @@ const AREAS = [
     {n:'沼の魔女', f:'🧙‍♀️', min:4, s:f=>({STR:5, INT:12+4.5*f, VIT:7+3*f, DEX:8, MND:10+2*f}), type:'mag', trait:'大釜の魔法',
      acts:{brew:{n:'大釜の呪い', mult:3.0, big:true, brk:0.2}, sip:{n:'薬をあおる', heal:0.3, brk:0.2}, fog:{n:'まどろみの霧', mult:0.6, mpDown:0.12}}, pats:[['atk','fog','brew'],['atk','brew','sip']]},
    ],
-   boss:{n:'先送りの沼主', f:'🐊', boss:true, hp:545, s:()=>({STR:42, INT:42, VIT:52, DEX:8, MND:32}), trait:'長引くほど手ごわい',
+   boss:{n:'先送りの沼主', f:'🐊', boss:true, hp:590, s:()=>({STR:44, INT:44, VIT:52, DEX:8, MND:32}), trait:'長引くほど手ごわい',
     acts:{later:{n:'また今度', buff:40, keep:true}, wave:{n:'泥の大波', mult:3.0, mag:true, big:true}, nap:{n:'ひと休み', heal:0.14, brk:0.08}, mud:{n:'泥の鎧', guard:50, keep:true}, mirror:{n:'水鏡', counter:'mag'}, scale:{n:'逆立つうろこ', counter:'phys'}, chomp:{n:'かみ砕き', mult:0.9, defDown:20}},
     pats:[['mud','later','wave','scale','atk'],['chomp','mirror','atk','wave']],
     phase:{pat:['nap','later','chomp','wave'], msg:'沼主は泥に身を沈めた。傷を癒やしながら戦うつもりだ！'}}},
@@ -798,7 +924,7 @@ function finishWeek(){
   $('job-list').innerHTML = elig.map((j,i)=>
     `<button class="job-card" data-i="${i}">
       <span class="tier">TIER ${j.t}</span> <span class="jname">${j.n}</span>
-      ${!SKILLS[j.n]?'<span class="badge">スキル仮</span>':DRAFT_SKILL_JOBS.has(j.n)?'<span class="badge">スキル案</span>':''}
+      ${j.t!==1?'<span class="badge">スキル案</span>':''}
       <div class="jdesc">${j.d}</div></button>`).join('');
   $('job-list').querySelectorAll('button').forEach(b=>b.onclick=()=>pickJob(elig[+b.dataset.i]));
   show('sc-job');
@@ -809,7 +935,7 @@ function renderSkillSelect(){
   $('ready-skill-title').textContent = pick ? `職業スキル — ${pool.length}つから${SKILL_SLOTS}つを選んで持ち込む` : '職業スキル';
   $('ready-skills').innerHTML = `<tr>${pick?'<th>装備</th>':''}<th>スキル</th><th>効果</th><th>MP</th></tr>` +
     pool.map((k,i)=>`<tr>${pick?`<td><button data-sk="${i}" class="${skillSel.includes(i)?'primary':''}" style="padding:2px 10px">${skillSel.includes(i)?'✔':'—'}</button></td>`:''}
-      <td>${k.n}</td><td>${k.d}</td><td class="num">${k.mp}</td></tr>`).join('');
+      <td style="min-width:6em">${k.n}</td><td>${k.d}</td><td class="num">${k.mp}</td></tr>`).join('');
   $('ready-skills').querySelectorAll('button[data-sk]').forEach(b=>b.onclick=()=>{
     const i=+b.dataset.sk;
     if(skillSel.includes(i)) skillSel = skillSel.filter(x=>x!==i);
@@ -870,9 +996,8 @@ function pickJob(job){
      <dt>DEF</dt><dd class="num">${DEF(s)}</dd><dt>RES</dt><dd class="num">${RES(s)}</dd>`;
   renderSkillSelect();
   const noteEl = $('ready-skill-note');
-  if(!SKILLS[job.n]){ noteEl.style.display='block'; noteEl.textContent='この職業の固有スキルは未設計のため、汎用スキル（仮）で出撃します。'; }
-  else if(DRAFT_SKILL_JOBS.has(job.n)){ noteEl.style.display='block'; noteEl.textContent='Tier 2 のスキルは調整中の案です。数値は今後変わることがあります。'; }
-  else noteEl.style.display='none';
+  noteEl.style.display = job.t===1 ? 'none' : 'block'; // Tier 1 だけ確定済み
+  noteEl.textContent = 'この職業のスキルは調整中の案です。数値は今後変わることがあります。';
   cmdRows = CATS.flatMap(c=>{
     const n=W.weekCount[c.k]; const out=[];
     if(n>=1) out.push({c, cmd:TASKCMDS[c.k][0], n});
@@ -1021,7 +1146,7 @@ function startBattle(tpl, opt={}){
   G.enemy.maxhp = G.enemy.hp;
   G.nextFoe = opt.next || null;
   G.enemyEff={};
-  if(!opt.chained){ G.playerEff={}; G.usedSand=false; G.usedPurify=false; G.extraAct=0; G.usedCmds=new Set(); G.firedCombos=new Set(); G.stoleThisBattle=false; G.pTurn=0; }
+  if(!opt.chained){ G.playerEff={}; G.usedSand=false; G.usedPurify=false; G.extraAct=0; G.usedCmds=new Set(); G.firedCombos=new Set(); G.usedOnce=new Set(); G.stoleThisBattle=false; G.pTurn=0; }
   const f=$('enemy-face'); f.className='sprite enemy'; f.textContent=tpl.f;
   $('scene').classList.toggle('bossbg', !!tpl.boss);
   $('enemy-window').style.display='block';
@@ -1099,23 +1224,24 @@ function drawNext(){
 function drawEnemyHP(){ $('ehp-bar').style.width=Math.max(0,G.enemy.hp/G.enemy.maxhp*100)+'%'; }
 function eff(o,k){ return o[k] && o[k].t>0 ? o[k].v||true : (o[k]===true?true:0); }
 /** 敵の守り・変異種の硬さ・自分にかかった攻撃ダウンをまとめた、与ダメージの倍率 */
-function foeCut(){
-  return (1-(eff(G.enemyEff,'guard')||0)/100) * (1-(G.enemy.tpl.allRes||0)) * (1-(eff(G.playerEff,'pAtkDown')||0)/100);
+function foeCut(through){
+  return (through ? 1 : (1-(eff(G.enemyEff,'guard')||0)/100) * (1-(G.enemy.tpl.allRes||0))) * (1-(eff(G.playerEff,'pAtkDown')||0)/100);
 }
 /** 与えたダメージの後始末。中断の判定用に数え、構え中なら跳ね返す */
-function afterHit(d, kind){
+function afterHit(d, kind, safe){
   const e=G.enemy, c=G.enemyEff.counter;
   e.took+=d;
-  if(!c || c.v!==kind || e.hp<=0) return;
+  if(safe || !c || c.v!==kind || e.hp<=0) return;
   const b=Math.max(1, Math.min(Math.round(maxHP(G.st)*COUNTER_CAP), Math.round(d*COUNTER_RATE)));
   G.hp-=b; popH(b,'dmg'); fxc($('scene'),'shakefx',450);
   G.log(`${e.name} の${kind==='phys'?'反撃':'反射'}！ <span class="t-dmg">${b}</span> のダメージが返ってきた`); hudUpdate();
 }
 function bindHelpers(){
   G.enh = k => 1 + enhPct(W.weekCount[k])/100;
-  G.hitP = (mult, label, critBonus=0, critMult=1.5, atkAdd=0) => {
+  // opt.through=敵の守りと耐性を無視, opt.safe=反撃・反射を受けない
+  G.hitP = (mult, label, critBonus=0, critMult=1.5, atkAdd=0, opt={}) => {
     let def = DEF(G.enemy.st) * (1 - (eff(G.enemyEff,'defDown')||0)/100);
-    let m = mult * (1 + (eff(G.playerEff,'atkUp')||0)/100) * foeCut();
+    let m = mult * (1 + (eff(G.playerEff,'atkUp')||0)/100) * foeCut(opt.through);
     let d = dmgCalc(G.st.STR+atkAdd, def, m);
     if(G.playerEff.critNext){ critBonus += G.playerEff.critNext; G.playerEff.critNext=0; }
     const sure = G.playerEff.sureCrit || critBonus>=100;
@@ -1124,19 +1250,19 @@ function bindHelpers(){
     const crit = sure || Math.random()*100 < critP;
     if(crit) d = Math.round(d*critMult);
     const tp=G.enemy.tpl;
-    if(tp.evade && !sure && Math.random()<tp.evade){
+    if(tp.evade && !sure && !G.playerEff.sureHit && Math.random()<tp.evade){
       fxc($('hero-sp'),'lunge',450); popE('MISS','miss');
       G.log(`${label}！ しかし ${G.enemy.name} はひらりとかわした`,'t-dim');
       return 0;
     }
-    if(tp.physRes) d = Math.max(1, Math.round(d*(1-tp.physRes)));
+    if(tp.physRes && !opt.through) d = Math.max(1, Math.round(d*(1-tp.physRes)));
     G.enemy.hp -= d;
     fxc($('hero-sp'),'lunge',450); fxc($('enemy-face'),'hitfx',480);
     popE(d, crit?'crit':'');
     G.log(`${label}！ ${crit?'<span class="t-gold">会心！</span> ':''}敵に <span class="t-dmg">${d}</span> のダメージ`);
-    drawEnemyHP(); afterHit(d,'phys'); return d;
+    drawEnemyHP(); afterHit(d,'phys',opt.safe); return d;
   };
-  G.hitM = (mult, label, atkAdd=0) => {
+  G.hitM = (mult, label, atkAdd=0, opt={}) => {
     let res = RES(G.enemy.st) * (1 - (eff(G.enemyEff,'defDown')||0)/100);
     let m = mult * (1 + (eff(G.playerEff,'matkUp')||0)/100) * foeCut();
     if(G.playerEff.focus){ m*=2.0; G.playerEff.focus=false; G.log('集中の効果！','t-gold'); }
@@ -1146,7 +1272,7 @@ function bindHelpers(){
     fxc($('hero-sp'),'lunge',450); fxc($('enemy-face'),'hitfx',480);
     popE(d,'mag');
     G.log(`${label}！ 敵に <span class="t-dmg">${d}</span> の魔法ダメージ`);
-    drawEnemyHP(); afterHit(d,'mag'); return d;
+    drawEnemyHP(); afterHit(d,'mag',opt.safe); return d;
   };
   G.heal = (amt, label) => { amt=Math.round(amt); G.hp=Math.min(maxHP(G.st),G.hp+amt); popH('+'+amt,'heal'); G.log(`${label}！ HPが <span class="t-heal">${amt}</span> 回復`,''); if(G.playerEff.pMark){ delete G.playerEff.pMark; G.log('刻印が消えた','t-heal'); } hudUpdate(); };
   G.gainMP = (amt, label) => { G.mp=Math.min(maxMP(G.st),G.mp+amt); popH('+'+amt,'mp'); G.log(`${label}。MPが <span class="t-mp">${amt}</span> 回復`); hudUpdate(); };
@@ -1155,6 +1281,10 @@ function bindHelpers(){
 function battleMenu(){
   bindHelpers();
   drawNext();
+  if(G.playerEff.dive){ // ジャンプの次の番は急降下だけ
+    setCmds([{label:'急降下', sub:'STR×2.7 物理。反撃されない', fn:()=>playerAct(()=>{ G.playerEff.dive=false; G.hitP(2.7,'急降下',0,1.5,0,{safe:true}); })}]);
+    return;
+  }
   const cmds=[];
   const magBasic = G.st.INT > G.st.STR;
   cmds.push({label:magBasic?'⚔ 攻撃（魔弾）':'⚔ 攻撃（斬撃）', sub:'通常攻撃 ×0.7（MP0・高い方の攻撃ステを参照）',
@@ -1164,8 +1294,8 @@ function battleMenu(){
   if(DISPEL_JOBS.has(picked.n)) cmds.push({label:'💫 払う', sub:`敵の強化・構えと、自分の毒・弱体・刻印を消す <span class="cost">MP${DISPEL_MP}</span>`, dis:G.mp<DISPEL_MP||!canDispel(),
     fn:()=>playerAct(()=>{ G.mp-=DISPEL_MP; hudUpdate(); dispel(); })});
   G.skills.forEach(k=>{
-    cmds.push({label:k.n, sub:`${k.d} <span class="cost">MP${k.mp}</span>`, dis:G.mp<k.mp,
-      fn:()=>playerAct(()=>{ G.mp-=k.mp; hudUpdate(); k.use(G); })});
+    cmds.push({label:k.n, sub:`${k.d} <span class="cost">MP${k.mp}</span>`, dis:G.mp<k.mp||(k.once&&G.usedOnce.has(k.n)),
+      fn:()=>playerAct(()=>{ if(k.once) G.usedOnce.add(k.n); G.mp-=k.mp; hudUpdate(); k.use(G); })});
   });
   if(G.perk){
     const p=G.perk, used = p.id==='sand' ? G.usedSand : p.id==='purify' ? G.usedPurify : p.id==='phoenix' ? (G.phoenix||G.phoenixUsed) : false;
@@ -1204,9 +1334,17 @@ function checkCombos(justUsed){
     }
   });
 }
+/** 自分の行動のあとに続く効果（続く回復・精霊の追撃） */
+function afterPlayerAct(){
+  if(G.hp<=0) return;
+  const rg=G.playerEff.regen, sp=G.playerEff.spirit;
+  if(rg) G.heal(rg.v, rg.n);
+  if(sp && G.enemy.hp>0) G.hitM(sp.v, sp.n, 0, {safe:true});
+}
 function playerAct(fn){
   setCmds([]);
   fn();
+  afterPlayerAct();
   G.pTurn++;
   waitMsgs(()=>{
     if(G.enemy.hp<=0){ winBattle(); return; }
@@ -1251,10 +1389,13 @@ function enemyTurn(){
   if(act.flee){
     G.log(`${e.name} は逃げ出した！`,'t-dim'); showEvent('💨'); afterFloorMenu(true); return;
   }
-  const stopped = act.brk && e.took>=brkNeed(e,act);
-  if(stopped){ G.log(`${e.name} はひるんだ！ 「${act.n}」を止めた`,'t-gold'); }
+  const trapped = G.enemyEff.trap;
+  const stopped = trapped || (act.brk && e.took>=brkNeed(e,act));
+  if(trapped){ delete G.enemyEff.trap; G.log(`${e.name} は罠にかかった！ 「${act===ATK?'攻撃':act.n}」を止めた`,'t-gold'); }
+  else if(stopped){ G.log(`${e.name} はひるんだ！ 「${act.n}」を止めた`,'t-gold'); }
   else if(act.mult){
     if(!enemyHit(e, act)){ lose(); return; }
+    if(e.hp<=0){ winBattle(); return; } // 跳ね返しで倒した
     if(act.suicide){ e.hp=0; drawEnemyHP(); winBattle(true); return; }
   }
   else {
@@ -1327,6 +1468,12 @@ function enemyHit(e, act){
     G.log(`${label}！ <span class="t-dmg">${d}</span> のダメージを受けた`);
     hudUpdate();
     if(!tryRevive()) return false;
+    const th=eff(G.playerEff,'thorns');
+    if(th){
+      const b=Math.max(1,Math.round(dealt*th/100));
+      e.hp-=b; popE(b,''); G.log(`${e.name} に <span class="t-dmg">${b}</span> のダメージを跳ね返した！`,'t-gold'); drawEnemyHP();
+      if(e.hp<=0) return true;
+    }
   }
   if(!landed) return true;
   const poison = act.poison || tpl.poisonAtk;
