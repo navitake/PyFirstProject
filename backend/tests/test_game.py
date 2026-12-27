@@ -75,3 +75,20 @@ def test_jobs_and_commands_from_week():
     assert [j.name for j in eligible_jobs({"STR": 30, "INT": 20, "VIT": 0, "DEX": 0, "MND": 0})] == [
         "魔法剣士", "剣聖", "戦士", "魔法使い", "冒険者",
     ]
+
+
+def test_top_tier_jobs_are_reachable_within_a_week():
+    # SPEC「最上級職」: 2種類は1日2件を7日、3種類は1日2件を6日で届く
+    from app.game import eligible_jobs
+
+    def tiers5(categories: list[str], days: int) -> list[str]:
+        stats = dict.fromkeys(("STR", "INT", "VIT", "DEX", "MND"), 0)
+        for c in categories:
+            stats[c] = compute_week(completions(c, [2] * days)).stats[c]
+        return [j.name for j in eligible_jobs(stats) if j.tier == 5]
+
+    assert tiers5(["STR", "VIT"], 7) == ["覇王"]
+    assert tiers5(["DEX", "MND"], 7) == ["幽冥王"]
+    assert tiers5(["STR", "VIT"], 6) == []
+    assert tiers5(["INT", "VIT", "MND"], 6) == ["光神官"]
+    assert tiers5(["STR", "INT", "VIT"], 6) == ["絶対者"]
