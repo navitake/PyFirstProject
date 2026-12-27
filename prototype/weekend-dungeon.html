@@ -233,8 +233,9 @@ table.mini th{color:var(--ink-dim); font-weight:600}
       <div class="kv" id="ready-stats"></div>
     </div>
     <div class="window">
-      <h2>職業スキル</h2>
+      <h2 id="ready-skill-title">職業スキル</h2>
       <table class="mini" id="ready-skills"></table>
+      <div class="sub" id="ready-dispel" style="margin-top:6px"></div>
       <div class="note" id="ready-skill-note" style="margin-top:8px; display:none"></div>
     </div>
     <div class="window">
@@ -298,7 +299,7 @@ table.mini th{color:var(--ink-dim); font-weight:600}
 
   <footer class="note">
     確定済み: 成長テーブル / 日次乗数 / HP・MP式 / ダメージ式 / 職業しきい値 / Tier1スキル / コンボ4種 / 通常攻撃(STR・INTの高い方×0.7) / タスクコマンド装備2枠（戦術の心得で3枠）。
-    仮実装（未確定）: Tier2スキル（案） ・主ステ加算の割合 0.5 ・防御65%・払うMP4 ・2T軽減 汎用50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の種類と行動パターン ・ダンジョン3種 ・タスクコマンドの回数（2〜3回/ダンジョン） ・雑魚HP×1.6 ・MP最低値40 ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・装備3枠パーク。
+    仮実装（未確定）: Tier2スキル（案） ・主ステ加算の割合 0.5 ・防御65%・払うの持ち方（職業・スキル・MP） ・アイテム ・2T軽減 汎用50%・戦士70% ・攻撃バフ+67% ・集中+100% ・敵の種類と行動パターン ・ダンジョン3種 ・タスクコマンドの回数（2〜3回/ダンジョン） ・雑魚HP×1.6 ・MP最低値40 ・会心率 5+DEX×0.5% ・回避率 DEX×0.4% ・敵能力値 ・タスクコマンドの威力 ・攻略ポイント配分 ・アイテムの出やすさ ・装備3枠パーク。
     パーマネントスキル（効果・ポイント★仮。英雄の血はお助けコマンドと一緒に追加予定）。
     未実装: お助けコマンド / 難易度選択。
   </footer>
@@ -450,7 +451,7 @@ const SKILLS = {
     {n:'不意打ち', mp:4, d:'(STR+DEX×0.5)×1.3 物理・会心+30%', use:g=>g.hitP(1.3,'不意打ち',30,1.5,g.st.DEX*MAIN_ADD)},
     {n:'毒刃', mp:6, d:'INT×1.3 魔法 + 毒(2T)', use:g=>{g.hitM(1.3,'毒刃'); if(g.enemy.hp>0){g.enemyEff.poison={t:2}; g.log('敵は毒に侵された','t-gold');}}},
     {n:'煙玉', mp:5, d:'2T 回避+40%', use:g=>{g.playerEff.evadeUp={v:40,t:2}; g.log('煙に紛れた。回避+40%','t-gold');}},
-    {n:'盗む', mp:3, d:'敵からアイテムを盗む(戦闘中1回)', use:g=>{ if(g.stoleThisBattle){g.log('もう盗めるものはない','t-dim'); return;} g.stoleThisBattle=true; g.addItem(Math.random()<0.6?'回復薬':'マナの水'); }},
+    {n:'盗む', mp:3, d:'敵からアイテムを盗む(戦闘中1回)', use:g=>{ if(g.stoleThisBattle){g.log('もう盗めるものはない','t-dim'); return;} g.stoleThisBattle=true; g.addItem(randomItem()); }},
   ],
   '吟遊詩人':[
     {n:'挑発のセレナーデ', mp:5, d:'STR×1.3 物理 + 敵防御-20%(2T)', use:g=>{g.hitP(1.3,'挑発のセレナーデ'); if(g.enemy.hp>0){g.enemyEff.defDown={v:20,t:2}; g.log('挑発が刺さった。敵の防御-20%','t-gold');}}},
@@ -512,6 +513,26 @@ const GENERIC_SKILLS = [
   {n:'身構える', mp:3, d:'2T 被ダメージ-50%（汎用・仮）', use:g=>{g.playerEff.allCut={v:50,t:2}; g.log('身構えた。被ダメージ-50%（2ターン）','t-gold');}},
 ];
 
+/* ===== 「払う」の持ち方（SPEC「払う」。数値は★仮） =====
+   DISPEL_JOBS は「払う」コマンドをいつでも使える。ほかの職業は、払う+別の効果のスキルを5つ目の候補に持ち、
+   5つから4つを選んで持ち込む。どの職業でも、アイテムの清めの塩で払える */
+const DISPEL_JOBS = new Set(['僧侶','吟遊詩人','聖職者','禅師','賢者','聖者','星術師','勇者','光神官']);
+const DISPEL_SKILLS = {
+  '戦士':     {n:'振り払い',   mp:6, d:'払う + STR×1.0 物理', use:g=>{dispel('武器を大きく振り払った！'); g.hitP(1.0,'振り払い');}},
+  '魔法使い': {n:'解呪の炎',   mp:7, d:'払う + INT×1.0 魔法', use:g=>{dispel('炎が呪いを焼き払う！'); g.hitM(1.0,'解呪の炎');}},
+  '盗賊':     {n:'すり抜け',   mp:6, d:'払う + 2T 回避+30%', use:g=>{dispel('するりと抜け出した！'); g.playerEff.evadeUp={v:30,t:2}; g.log('身が軽くなった。回避+30%','t-gold');}},
+  '剣聖':     {n:'破邪の太刀', mp:8, d:'払う + STR×1.2 物理', use:g=>{dispel('邪気を断ち切った！'); g.hitP(1.2,'破邪の太刀');}},
+  '大魔道士': {n:'ディスペル', mp:9, d:'払う + INT×1.3 魔法', use:g=>{dispel('術式を打ち消した！'); g.hitM(1.3,'ディスペル');}},
+  '忍者':     {n:'空蝉の術',   mp:8, d:'払う + このターン必ず回避', use:g=>{dispel('身代わりを残して抜け出した！'); g.playerEff.evadeAll={t:1};}},
+};
+const GENERIC_DISPEL = {n:'仕切り直し', mp:6, d:'払う + HP回復 VIT×1（汎用・仮）', use:g=>{dispel('ひと呼吸おいて立て直した！'); g.heal(g.st.VIT,'仕切り直し');}};
+const SKILL_SLOTS = 4;
+/** その職業が選べるスキル。「払う」コマンドを持つ職業は4つ、ほかは払う系を足した5つ */
+function skillPool(job){
+  const base = SKILLS[job.n] || GENERIC_SKILLS;
+  return DISPEL_JOBS.has(job.n) ? base : [...base, DISPEL_SKILLS[job.n] || GENERIC_DISPEL];
+}
+
 /* ===== 敵（能力値は仮。SPEC「敵とダンジョン」） =====
    特性: physRes/magRes/allRes=被ダメ軽減率, evade=物理攻撃の回避率, enrage=HP半分以下で攻撃×倍率,
          poisonAtk=攻撃が当たると毒（毎ターン最大HPの割合）, type:'mag'=通常攻撃が魔法
@@ -530,7 +551,7 @@ const GENERIC_SKILLS = [
 const RAGE_FROM = 20, RAGE_STEP = 0.1;         // 20ターンを過ぎると敵の攻撃が毎ターン+10%★（守りと回復だけで粘り続けられないように）
 const COUNTER_RATE = 1.0, COUNTER_CAP = 0.35; // 跳ね返りは与ダメージと同じ★、1回につき最大HPの35%★まで
 const DEFEND_CUT = 65, DEFEND_MP = 5;         // 全職共通の「防御」★
-const DISPEL_MP = 4, BUFF_MAX = 120;           // 全職共通の「払う」★。重なる強化の上限%★
+const DISPEL_MP = 4, BUFF_MAX = 120;           // 「払う」コマンド（DISPEL_JOBS だけ）★。重なる強化の上限%★
 const ATK = {n:'攻撃', mult:0.75};
 const AREAS = [
   {id:'cave', n:'月曜の洞窟', d:'湿った岩の通路。物理が通りにくい敵と、守りを固める敵が多い。',
@@ -548,7 +569,7 @@ const AREAS = [
     {n:'岩ガメ', f:'🐢', min:3, s:f=>({STR:10+4.5*f, INT:3, VIT:9+3*f, DEX:2, MND:5+2*f}), trait:'甲羅で守る',
      acts:{shell:{n:'甲羅にこもる', guard:60}, spike:{n:'トゲの甲羅', counter:'phys'}, press:{n:'のしかかり', mult:3.3, big:true}}, pats:[['atk','shell','press'],['spike','atk','press','atk']]},
    ],
-   boss:{n:'月曜の影', f:'🌑', boss:true, hp:440, s:()=>({STR:39, INT:39, VIT:52, DEX:14, MND:28}), trait:'重い魔法の一撃',
+   boss:{n:'月曜の影', f:'🌑', boss:true, hp:485, s:()=>({STR:42, INT:42, VIT:52, DEX:14, MND:28}), trait:'重い魔法の一撃',
     acts:{doom:{n:'絶望の宣告', mult:3.3, mag:true, big:true}, seal:{n:'憂鬱の刻印', mult:0.5, mag:true, mark:0.4}, sleep:{n:'二度寝の誘い', heal:0.12, brk:0.08}, veil:{n:'影の衣', guard:50, keep:true}, blue:{n:'憂鬱', mult:0.8, mag:true, mpDown:0.12}},
     pats:[['atk','sleep','atk','doom'],['veil','atk','atk','doom']],
     phase:{pat:['seal','atk','blue','doom'], msg:'影が濃くなっていく。月曜の気配が強まった！'}}},
@@ -568,7 +589,7 @@ const AREAS = [
     {n:'呪術師', f:'🧙', min:4, s:f=>({STR:6, INT:12+4.5*f, VIT:8+3*f, DEX:8, MND:10+2*f}), type:'mag', trait:'呪い',
      acts:{hex:{n:'呪縛の詠唱', mult:3.0, big:true, brk:0.2}, rot:{n:'むしばむ呪い', mult:0.6, curse:0.07}}, pats:[['atk','hex'],['rot','atk','hex']]},
    ],
-   boss:{n:'締切の番人', f:'⏰', boss:true, hp:430, s:()=>({STR:40, INT:20, VIT:46, DEX:10, MND:30}), trait:'秒読みの大技',
+   boss:{n:'締切の番人', f:'⏰', boss:true, hp:445, s:()=>({STR:43, INT:20, VIT:46, DEX:10, MND:30}), trait:'秒読みの大技',
     acts:{final:{n:'最終通告', mult:3.5, big:true}, force:{n:'強制執行', mult:2.3, big:true, brk:0.08, pierce:true}, tick:{n:'秒針の連打', mult:0.4, times:3}, late:{n:'延滞の呪い', mult:0.5, curse:0.07}, push:{n:'追い込み', buff:40, keep:true}},
     pats:[['late','tick','atk','final'],['tick','force','push','final']],
     phase:{pat:['force','push','tick','final'], msg:'針が速く回りはじめた。大技の間隔が短くなる！'}}},
@@ -588,7 +609,7 @@ const AREAS = [
     {n:'沼の魔女', f:'🧙‍♀️', min:4, s:f=>({STR:5, INT:12+4.5*f, VIT:7+3*f, DEX:8, MND:10+2*f}), type:'mag', trait:'大釜の魔法',
      acts:{brew:{n:'大釜の呪い', mult:3.0, big:true, brk:0.2}, sip:{n:'薬をあおる', heal:0.3, brk:0.2}, fog:{n:'まどろみの霧', mult:0.6, mpDown:0.12}}, pats:[['atk','fog','brew'],['atk','brew','sip']]},
    ],
-   boss:{n:'先送りの沼主', f:'🐊', boss:true, hp:470, s:()=>({STR:39, INT:39, VIT:52, DEX:8, MND:32}), trait:'長引くほど手ごわい',
+   boss:{n:'先送りの沼主', f:'🐊', boss:true, hp:545, s:()=>({STR:42, INT:42, VIT:52, DEX:8, MND:32}), trait:'長引くほど手ごわい',
     acts:{later:{n:'また今度', buff:40, keep:true}, wave:{n:'泥の大波', mult:3.0, mag:true, big:true}, nap:{n:'ひと休み', heal:0.14, brk:0.08}, mud:{n:'泥の鎧', guard:50, keep:true}, mirror:{n:'水鏡', counter:'mag'}, scale:{n:'逆立つうろこ', counter:'phys'}, chomp:{n:'かみ砕き', mult:0.9, defDown:20}},
     pats:[['mud','later','wave','scale','atk'],['chomp','mirror','atk','wave']],
     phase:{pat:['nap','later','chomp','wave'], msg:'沼主は泥に身を沈めた。傷を癒やしながら戦うつもりだ！'}}},
@@ -782,7 +803,23 @@ function finishWeek(){
   $('job-list').querySelectorAll('button').forEach(b=>b.onclick=()=>pickJob(elig[+b.dataset.i]));
   show('sc-job');
 }
-let picked, cmdRows=[], eqSel=[];
+let picked, cmdRows=[], eqSel=[], skillSel=[];
+function renderSkillSelect(){
+  const pool=skillPool(picked), pick=pool.length>SKILL_SLOTS;
+  $('ready-skill-title').textContent = pick ? `職業スキル — ${pool.length}つから${SKILL_SLOTS}つを選んで持ち込む` : '職業スキル';
+  $('ready-skills').innerHTML = `<tr>${pick?'<th>装備</th>':''}<th>スキル</th><th>効果</th><th>MP</th></tr>` +
+    pool.map((k,i)=>`<tr>${pick?`<td><button data-sk="${i}" class="${skillSel.includes(i)?'primary':''}" style="padding:2px 10px">${skillSel.includes(i)?'✔':'—'}</button></td>`:''}
+      <td>${k.n}</td><td>${k.d}</td><td class="num">${k.mp}</td></tr>`).join('');
+  $('ready-skills').querySelectorAll('button[data-sk]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.sk;
+    if(skillSel.includes(i)) skillSel = skillSel.filter(x=>x!==i);
+    else { skillSel.push(i); if(skillSel.length>SKILL_SLOTS) skillSel.shift(); }
+    renderSkillSelect();
+  });
+  $('ready-dispel').textContent = pick
+    ? '「払う」は、敵の強化・構えと自分の弱体・呪いなどを消す効果。この職業は「払う」コマンドを持たないので、払う系のスキルを入れるか、アイテムの清めの塩（最初に1個）で対処する。'
+    : 'この職業は、敵の強化・構えと自分の弱体・呪いなどを消す「払う」コマンド（MP4）をいつでも使える。';
+}
 function renderCmdSelect(){
   $('ready-cmds').innerHTML = cmdRows.length
     ? '<tr><th>装備</th><th>コマンド</th><th>効果</th><th>強化</th></tr>' +
@@ -823,6 +860,7 @@ function renderPerks(){
   });
 }
 function pickJob(job){
+  if(picked!==job || !skillSel.length) skillSel = skillPool(job).slice(0,SKILL_SLOTS).map((_,i)=>i); // 補正の表示し直しでは選択を残す
   picked = job;
   const s = perkStats(W.stats);
   $('ready-title').textContent = `${job.n} — 今週のキャラクター`;
@@ -830,9 +868,7 @@ function pickJob(job){
     CATS.map(c=>`<dt>${c.k}</dt><dd class="num" style="color:${c.color}">${s[c.k]}</dd>`).join('') +
     `<dt>HP</dt><dd class="num">${maxHP(s)}</dd><dt>MP</dt><dd class="num">${maxMP(s)}</dd>
      <dt>DEF</dt><dd class="num">${DEF(s)}</dd><dt>RES</dt><dd class="num">${RES(s)}</dd>`;
-  const skills = SKILLS[job.n] || GENERIC_SKILLS;
-  $('ready-skills').innerHTML = '<tr><th>スキル</th><th>効果</th><th>MP</th></tr>' +
-    skills.map(k=>`<tr><td>${k.n}</td><td>${k.d}</td><td class="num">${k.mp}</td></tr>`).join('');
+  renderSkillSelect();
   const noteEl = $('ready-skill-note');
   if(!SKILLS[job.n]){ noteEl.style.display='block'; noteEl.textContent='この職業の固有スキルは未設計のため、汎用スキル（仮）で出撃します。'; }
   else if(DRAFT_SKILL_JOBS.has(job.n)){ noteEl.style.display='block'; noteEl.textContent='Tier 2 のスキルは調整中の案です。数値は今後変わることがあります。'; }
@@ -879,9 +915,9 @@ function startDungeon(runId){
   const s = perkStats(W.stats);
   G = {
     st:s, hp:maxHP(s), mp:maxMP(s), floor:0, points:0, kills:0,
-    items:{'回復薬':hasPerk('elder')?2:1,'マナの水':0}, // 初期支給1個（仮）。先人の知恵で+1
+    items:{'回復薬':hasPerk('elder')?2:1,'マナの水':0,'清めの塩':1}, // 初期支給は回復薬と清めの塩を1個ずつ（仮）。先人の知恵で回復薬+1
     perk: perkSel.active ? PERK_BY_ID[perkSel.active] : null, phoenix:false,
-    skills: SKILLS[picked.n] || GENERIC_SKILLS,
+    skills: [...skillSel].sort((a,b)=>a-b).map(i=>skillPool(picked)[i]),
     taskCmds: eqSel.map(i=>cmdRows[i]),
     cmdLeft: Object.fromEntries(eqSel.map(i=>[cmdRows[i].cmd.n, cmdUses(cmdRows[i].n)])),
     log:(m,cls)=>say(m,cls), runId, seen:new Set(),
@@ -917,7 +953,7 @@ function nextFloor(){
   if(r<0.60) {
     encounter();
   } else if(r<0.75){
-    const item = Math.random()<0.6?'回復薬':'マナの水';
+    const item = randomItem();
     G.items[item]++;
     showEvent('🎁');
     G.log(`宝箱を見つけた！ ${item} を手に入れた。`,'t-gold');
@@ -1014,11 +1050,13 @@ function actHint(a){
 }
 const KEEP = 999; // 払うまで続く
 const DISPEL_FOE = ['atkUp','guard','counter'], DISPEL_ME = ['pPoison','pAtkDown','pDefDown','pMark','pCurse'];
+/** 宝箱・盗む・落とし物で手に入るアイテム（出やすさ★） */
+function randomItem(){ const x=Math.random(); return x<0.5?'回復薬' : x<0.75?'マナの水' : '清めの塩'; }
 const canDispel = ()=> DISPEL_FOE.some(k=>G.enemyEff[k]) || DISPEL_ME.some(k=>G.playerEff[k]);
 /** 敵の強化・構えと、自分の毒・弱体・刻印をまとめて消す */
-function dispel(){
+function dispel(how='気合いで打ち払った！'){
   DISPEL_FOE.forEach(k=>delete G.enemyEff[k]); DISPEL_ME.forEach(k=>delete G.playerEff[k]);
-  G.log('気合いで打ち払った！ 敵の強化と、自分の弱体が消えた','t-gold');
+  G.log(how+' 敵の強化と、自分の弱体が消えた','t-gold');
 }
 const brkNeed = (e,a)=> Math.max(1, Math.round(e.maxhp*a.brk));
 /** 次の行動への対処のしかた。要らないものは空 */
@@ -1123,7 +1161,7 @@ function battleMenu(){
     fn:()=>playerAct(()=> magBasic ? G.hitM(0.7,'魔弾') : G.hitP(0.7,'攻撃'))});
   cmds.push({label:'🛡 防御', sub:`このターンの被ダメージ-${DEFEND_CUT}%・MP+${DEFEND_MP}（盗みも防ぐ）`,
     fn:()=>playerAct(()=>{ G.playerEff.defend={v:DEFEND_CUT,t:1}; G.log('身を守っている','t-gold'); G.gainMP(DEFEND_MP,'息を整えた'); })});
-  cmds.push({label:'💫 払う', sub:`敵の強化・構えと、自分の毒・弱体・刻印を消す <span class="cost">MP${DISPEL_MP}</span>`, dis:G.mp<DISPEL_MP||!canDispel(),
+  if(DISPEL_JOBS.has(picked.n)) cmds.push({label:'💫 払う', sub:`敵の強化・構えと、自分の毒・弱体・刻印を消す <span class="cost">MP${DISPEL_MP}</span>`, dis:G.mp<DISPEL_MP||!canDispel(),
     fn:()=>playerAct(()=>{ G.mp-=DISPEL_MP; hudUpdate(); dispel(); })});
   G.skills.forEach(k=>{
     cmds.push({label:k.n, sub:`${k.d} <span class="cost">MP${k.mp}</span>`, dis:G.mp<k.mp,
@@ -1143,6 +1181,11 @@ function battleMenu(){
   });
   Object.entries(G.items).forEach(([name,ct])=>{
     if(ct<=0) return;
+    if(name==='清めの塩'){ // ターンを使わないので、敵は動かず続けて行動できる
+      cmds.push({label:`🧂 ${name} ×${ct}`, sub:'「払う」と同じ効果。MPもターンも使わない', dis:!canDispel(),
+        fn:()=>{ setCmds([]); G.items[name]--; dispel('清めの塩をまいた！'); waitMsgs(battleMenu); }});
+      return;
+    }
     cmds.push({label:`🧪 ${name} ×${ct}`, sub:name==='回復薬'?'HP+120':'MP+40',
       fn:()=>playerAct(()=>{ G.items[name]--; if(name==='回復薬') G.heal(120,'回復薬'); else G.gainMP(40,'マナの水'); })});
   });
@@ -1321,7 +1364,7 @@ function winBattle(selfKO){
   $('enemy-face').classList.add('die');
   G.log(selfKO ? `${G.enemy.name} は砕け散った。なんとか耐えきった！` : `${G.enemy.name} を倒した！`,'t-gold');
   G.enemy.loot.forEach(it=>{ G.items[it]++; G.log(`${it} を取り返した`,'t-gold'); });
-  for(let i=0;i<(selfKO?0:G.enemy.tpl.drops||0);i++) G.addItem(Math.random()<0.6?'回復薬':'マナの水');
+  for(let i=0;i<(selfKO?0:G.enemy.tpl.drops||0);i++) G.addItem(randomItem());
   if(G.nextFoe){ const foe=G.nextFoe; setCmds([]); waitMsgs(()=>startBattle(foe,{pack:true, chained:true})); return; }
   if(boss){ G.points+=50; waitMsgs(()=>setTimeout(()=>finish(true), 400)); return; }
   afterFloorMenu(true);
