@@ -73,7 +73,7 @@ button.primary:hover:not(:disabled){background:#2a2410}
 .nextbox{margin-top:10px; padding:8px 12px; border:1.5px solid var(--frame-dim); border-radius:6px;
   font-size:12.5px; line-height:1.6; min-height:58px; color:var(--ink-dim)}
 .nextbox b{color:var(--ink)} .nextbox.alert{border-color:var(--danger)} .nextbox.alert b{color:var(--danger)}
-.nextbox .how{color:var(--gold)}
+.nextbox .how{color:var(--gold)} .nextbox .ail{color:var(--vit)}
 .msgbox{
   background:#0a0e1b; border:1.5px solid var(--frame-dim); border-radius:6px;
   padding:12px 36px 12px 14px; font-size:14px; min-height:62px; line-height:1.7;
@@ -345,6 +345,38 @@ const COMBOS = [
   {a:'弱点分析', b:'奇跡', n:'大魔法召喚', fire:(g)=>g.hitM(2.5,'コンボ【大魔法召喚】')},
 ];
 
+/* ===== 状態異常（SPEC「状態異常」。数値は★仮） =====
+   敵にも自分にもかかる。敵側は enemyEff の poison/sleep/para/blind、自分側は playerEff の pPoison/pSleep/pPara/pBlind。
+   睡眠と麻痺は、同じ敵には1戦に1回だけ効く。tpl.immune にあるものは最初から効かない */
+const AILS = {
+  poison:{n:'毒',   t:4, msg:'毒に侵された'},
+  sleep: {n:'睡眠', t:3, bossT:2, once:true, msg:'眠りに落ちた'},
+  para:  {n:'麻痺', t:4, once:true, msg:'体がしびれている'},
+  blind: {n:'暗闇', t:4, msg:'目をくらまされた'},
+};
+const FOE_POISON = 0.06, FOE_POISON_BOSS = 0.03; // 毎ターン、最大HPのこの割合
+const FOE_NUMB = 40, FOE_NUMB_BOSS = 25;         // 麻痺で行動が止まる%
+const FOE_BLIND = 40, FOE_BLIND_BOSS = 25;       // 暗闇で物理攻撃が外れる%
+const SLEEP_HIT = 1.5;                           // 眠っている敵への最初の一撃の倍率
+const ME_NUMB = 25, ME_BLIND = 40;               // 自分の麻痺で動けない%、暗闇で物理が外れる%
+const foeImmune = (e,k)=> (e.tpl.immune||[]).includes(k) || e.resist.has(k);
+const foeAiling = ()=> Object.keys(AILS).some(k=>eff(G.enemyEff,k));
+/** 敵を状態異常にする。効いたら true */
+function inflict(k){
+  const e=G.enemy, a=AILS[k];
+  if(e.hp<=0) return false;
+  if(foeImmune(e,k)){ G.log(`${e.name} に${a.n}は効かない`,'t-dim'); return false; }
+  G.enemyEff[k]={t:(e.tpl.boss&&a.bossT)||a.t};
+  if(a.once) e.resist.add(k);
+  G.log(`${e.name} は${a.msg}！（${a.n} ${G.enemyEff[k].t}ターン）`,'t-gold');
+  return true;
+}
+/** 敵が状態異常なら強い倍率を返す */
+function exploit(base, up){
+  if(!foeAiling()) return base;
+  G.log('弱っているところを狙った！','t-gold'); return up;
+}
+
 /* ===== パーマネントスキル（SPEC「メタプログレッション」。数値は★仮） =====
    習得はタスク管理アプリで行い、出撃時にパッシブ2＋アクティブ1を持ち込む。
    単体で遊ぶとき（GitHub Pages 版）は、出撃準備の画面で全種から試せる。 */
@@ -357,7 +389,7 @@ const PERKS = [
   {id:'tactics', n:'戦術の心得', kind:'passive', cost:200, d:'タスクコマンドの装備枠 +1（2→3）'},
   {id:'phoenix', n:'不死鳥の加護', kind:'active', cost:150, mp:20, d:'使っておくと、このダンジョンで1度だけ倒れてもHP30%で立ち上がる'},
   {id:'sand',    n:'時の砂',     kind:'active', cost:120, mp:15, d:'このあと続けて2回行動する（1戦1回）'},
-  {id:'purify',  n:'浄化の光',   kind:'active', cost:100, mp:10, d:'毒を消し、最大HPの30%を回復（1戦1回）'},
+  {id:'purify',  n:'浄化の光',   kind:'active', cost:100, mp:10, d:'毒・麻痺・暗闇を消し、最大HPの30%を回復（1戦1回）'},
 ];
 const PERK_BY_ID = Object.fromEntries(PERKS.map(p=>[p.id,p]));
 let perkSel = {passive:[], active:null}; // 出撃に持ち込むもの
@@ -377,7 +409,7 @@ function perkStats(base){
 function usePerk(g, p){
   if(p.id==='phoenix'){ g.phoenix=true; g.log('不死鳥の羽が舞った。このダンジョンで1度だけ倒れても立ち上がれる','t-heal'); }
   else if(p.id==='sand'){ g.extraAct=2; g.log('時の砂が逆さに流れる。続けて2回行動できる！','t-gold'); }
-  else if(p.id==='purify'){ if(g.playerEff.pPoison){ delete g.playerEff.pPoison; g.log('毒が消えた','t-heal'); } g.heal(maxHP(g.st)*0.3,'浄化の光'); }
+  else if(p.id==='purify'){ if(['pPoison','pPara','pBlind'].filter(k=>g.playerEff[k]&&delete g.playerEff[k]).length) g.log('状態異常が消えた','t-heal'); g.heal(maxHP(g.st)*0.3,'浄化の光'); }
 }
 /** HP が 0 になったときの立ち直り。立ち上がれたら true */
 function tryRevive(){
@@ -475,7 +507,7 @@ const SKILLS = {
   ],
   '盗賊':[
     {n:'不意打ち', mp:4, d:'(STR+DEX×0.5)×1.3 物理・会心+30%', use:g=>g.hitP(1.3,'不意打ち',30,1.5,g.st.DEX*MAIN_ADD)},
-    {n:'毒刃', mp:6, d:'INT×1.3 魔法 + 毒(2T)', use:g=>{g.hitM(1.3,'毒刃'); if(g.enemy.hp>0){g.enemyEff.poison={t:2}; g.log('敵は毒に侵された','t-gold');}}},
+    {n:'毒刃', mp:6, d:'INT×1.3 魔法 + 毒(4T)', use:g=>{g.hitM(1.3,'毒刃'); inflict('poison');}},
     {n:'煙玉', mp:5, d:'2T 回避+40%', use:g=>{g.playerEff.evadeUp={v:40,t:2}; g.log('煙に紛れた。回避+40%','t-gold');}},
     {n:'盗む', mp:3, d:'敵からアイテムを盗む(戦闘中1回)', use:g=>{ if(g.stoleThisBattle){g.log('もう盗めるものはない','t-dim'); return;} g.stoleThisBattle=true; g.addItem(randomItem()); }},
   ],
@@ -676,11 +708,46 @@ const DISPEL_SKILLS = {
   '幽冥王':   {n:'霧化',       mp:9, d:'払う + このターン必ず回避・次の物理の会心+50%', use:g=>{dispel('体を霧に変えてすり抜けた！'); g.playerEff.evadeAll={t:1}; g.playerEff.critNext=50;}},
   '絶対者':   {n:'掌握',       mp:10, d:'払う + INT×1.6 魔法', use:g=>{dispel('場のすべてを掌握した！'); g.hitM(1.6,'掌握');}},
 };
+/* ===== 状態異常の職業スキル（SPEC「状態異常」。数値は★仮） =====
+   搦め手が得意な職業だけが持つ、選べるスキルの候補。かける技と、状態異常の敵に威力が上がる技の組。
+   ail は、かける以外の効果が無い技に付ける（効かない敵には選べない） */
+const AIL_SKILLS = {
+  '盗賊':[
+    {n:'眠り薬', mp:6, ail:'sleep', d:'敵を眠らせる', use:g=>inflict('sleep')},
+    {n:'急所えぐり', mp:7, d:'(STR+DEX×0.5)×1.2 物理。敵が状態異常なら×2.3', use:g=>g.hitP(exploit(1.2,2.3),'急所えぐり',0,1.5,g.st.DEX*MAIN_ADD)}],
+  '魔法使い':[
+    {n:'スリープ', mp:6, ail:'sleep', d:'敵を眠らせる', use:g=>inflict('sleep')},
+    {n:'ナイトメア', mp:9, d:'INT×1.4 魔法。敵が状態異常なら×2.8', use:g=>g.hitM(exploit(1.4,2.8),'ナイトメア')}],
+  '吟遊詩人':[
+    {n:'子守歌', mp:6, ail:'sleep', d:'敵を眠らせる', use:g=>inflict('sleep')},
+    {n:'哀歌', mp:6, d:'(INT+MND×0.5)×1.1 魔法。敵が状態異常なら×2.5', use:g=>g.hitM(exploit(1.1,2.5),'哀歌',g.st.MND*MAIN_ADD)}],
+  '忍者':[
+    {n:'しびれ手裏剣', mp:6, d:'(STR+DEX×0.5)×1.2 物理 + 麻痺', use:g=>{if(g.hitP(1.2,'しびれ手裏剣',0,1.5,g.st.DEX*MAIN_ADD)) inflict('para');}},
+    {n:'影討ち', mp:8, d:'(STR+DEX×0.5)×1.3 物理。敵が状態異常なら×2.8', use:g=>g.hitP(exploit(1.3,2.8),'影討ち',0,1.5,g.st.DEX*MAIN_ADD)}],
+  '召喚士':[
+    {n:'シェイド', mp:7, d:'INT×1.4 魔法 + 暗闇', use:g=>{g.hitM(1.4,'闇の精霊シェイド'); inflict('blind');}},
+    {n:'バンシー', mp:9, d:'INT×1.4 魔法。敵が状態異常なら×3・与ダメの30%HP回復', use:g=>{const hit=foeAiling(), d=g.hitM(exploit(1.4,3),'嘆きの精霊バンシー'); if(hit) g.heal(d*0.3,'吸い取った生気');}}],
+  '星術師':[
+    {n:'月蝕', mp:7, d:'INT×1.4 魔法 + 暗闇', use:g=>{g.hitM(1.4,'月蝕'); inflict('blind');}},
+    {n:'凶兆の彗星', mp:9, d:'INT×1.4 魔法。敵が状態異常なら×3', use:g=>g.hitM(exploit(1.4,3),'凶兆の彗星')}],
+  '武闘家':[
+    {n:'点穴', mp:6, d:'(STR+VIT×0.3+DEX×0.3)×1.2 物理 + 麻痺', use:g=>{if(g.hitP(1.2,'点穴',0,1.5,duo(g,'VIT','DEX'))) inflict('para');}},
+    {n:'崩拳', mp:8, d:'(STR+VIT×0.3+DEX×0.3)×1.3 物理。敵が状態異常なら×2.6', use:g=>g.hitP(exploit(1.3,2.6),'崩拳',0,1.5,duo(g,'VIT','DEX'))}],
+  'レンジャー':[
+    {n:'毒矢', mp:6, d:'(STR+DEX×0.3+MND×0.3)×1.0 物理 + 毒', use:g=>{if(g.hitP(1.0,'毒矢',0,1.5,duo(g,'DEX','MND'))) inflict('poison');}},
+    {n:'狙い撃ち', mp:8, d:'(STR+DEX×0.3+MND×0.3)×1.2 物理。敵が状態異常なら×2.1', use:g=>g.hitP(exploit(1.2,2.1),'狙い撃ち',0,1.5,duo(g,'DEX','MND'))}],
+  '魔神':[
+    {n:'黒炎', mp:9, d:'INT×1.3 魔法 + 毒', use:g=>{g.hitM(1.3,'黒炎'); inflict('poison');}},
+    {n:'蹂躙', mp:12, d:'STR×0.8 物理 + INT×0.8 魔法。敵が状態異常ならどちらも×1.5', use:g=>{const m=exploit(0.8,1.5); hitBoth(g,m,m,'蹂躙');}}],
+  '幽冥王':[
+    {n:'瘴気', mp:9, d:'(INT+DEX×0.3+MND×0.3)×1.0 魔法 + 毒・暗闇', use:g=>{g.hitM(1.0,'瘴気',duo(g,'DEX','MND')); inflict('poison'); inflict('blind');}},
+    {n:'死神の鎌', mp:11, d:'(STR+DEX×0.3+MND×0.3)×1.5 物理。敵が状態異常なら×2.9', use:g=>g.hitP(exploit(1.5,2.9),'死神の鎌',0,1.5,duo(g,'DEX','MND'))}],
+};
 const SKILL_SLOTS = 4;
-/** その職業が選べるスキル。「払う」コマンドを持つ職業は4つ、ほかは払う系を足した5つ */
+/** その職業が選べるスキル。基本の4つに、「払う」コマンドの無い職業は払う系1つ、搦め手の職業は状態異常の2つが加わる */
 function skillPool(job){
   const base = SKILLS[job.n];
-  return DISPEL_JOBS.has(job.n) ? base : [...base, DISPEL_SKILLS[job.n]];
+  return [...base, ...(DISPEL_JOBS.has(job.n) ? [] : [DISPEL_SKILLS[job.n]]), ...(AIL_SKILLS[job.n]||[])];
 }
 
 /* ===== 敵（能力値は仮。SPEC「敵とダンジョン」） =====
@@ -691,6 +758,7 @@ function skillPool(job){
      mult=倍率, times=回数, mag=魔法かどうか（省略時は通常攻撃と同じ）, big=大技（前のターンに予告する）,
      drain=与ダメージのうち回復する割合, poison=毒, mpDown=最大MPのうち減らす割合,
      defDown/atkDown=プレイヤーの防御/攻撃を下げる%（2ターン）,
+     sleep/para/blind=プレイヤーを状態異常にする（SPEC「状態異常」）, immune（特性）=効かない状態異常,
      guard=次の行動まで被ダメ軽減%, buff=攻撃を上げる%（使った後の2行動）, heal=最大HPのうち回復する割合, flee=逃げる
      mult が無い技は攻撃しない
    対処が要る行動（SPEC「対処が必要な行動」）:
@@ -706,42 +774,42 @@ const ATK = {n:'攻撃', mult:0.75};
 const AREAS = [
   {id:'cave', n:'月曜の洞窟', d:'湿った岩の通路。物理が通りにくい敵と、守りを固める敵が多い。',
    foes:[
-    {n:'スライム', f:'🟢', min:1, s:f=>({STR:6+4*f, INT:2, VIT:5+3*f, DEX:4, MND:2}), physRes:0.5, trait:'物理半減',
+    {n:'スライム', f:'🟢', min:1, s:f=>({STR:6+4*f, INT:2, VIT:5+3*f, DEX:4, MND:2}), physRes:0.5, immune:['blind'], trait:'物理半減',
      acts:{acid:{n:'溶解液', mult:0.8, defDown:25}, swell:{n:'ぱんぱんに膨らむ', fuse:true}, burst:{n:'破裂', mult:4.1, big:true, suicide:true}}, pats:[['atk','atk','acid'],['swell','atk','atk','burst']]},
-    {n:'洞窟コウモリ', f:'🦇', min:1, s:f=>({STR:5+4*f, INT:2, VIT:4+2*f, DEX:12+2*f, MND:2}), evade:0.4, trait:'物理を40%回避',
-     acts:{suck:{n:'吸血', mult:0.9, drain:1}, twin:{n:'連続かみつき', mult:0.6, times:2}}, pats:[['atk','suck'],['twin','atk','atk']]},
+    {n:'洞窟コウモリ', f:'🦇', min:1, s:f=>({STR:5+4*f, INT:2, VIT:4+2*f, DEX:12+2*f, MND:2}), evade:0.4, immune:['blind'], trait:'物理を40%回避',
+     acts:{suck:{n:'吸血', mult:0.9, drain:1}, twin:{n:'連続かみつき', mult:0.6, times:2}, dark:{n:'闇に包む', mult:0.6, blind:true}}, pats:[['atk','suck'],['twin','atk','atk'],['dark','atk','twin']]},
     {n:'ゴブリン', f:'👺', min:2, s:f=>({STR:8+4.5*f, INT:3, VIT:7+3*f, DEX:8, MND:3}), enrage:1.4, trait:'HP半分で激昂',
      acts:{club:{n:'棍棒の大振り', mult:2.9, big:true}, howl:{n:'いきり立つ', buff:60, keep:true}, grab:{n:'ひったくり', mult:0.7, steal:true}}, pats:[['atk','atk','club'],['howl','atk','atk'],['atk','grab','atk']]},
-    {n:'魔導コケ', f:'🍄', min:2, s:f=>({STR:4, INT:9+5*f, VIT:6+3*f, DEX:4, MND:8+2*f}), type:'mag', magRes:0.5, poisonAtk:0.04, trait:'魔法半減・毒胞子',
-     acts:{sun:{n:'光合成', heal:0.3, brk:0.2}, storm:{n:'胞子の嵐', mult:2.8, big:true}}, pats:[['atk','atk','sun'],['atk','atk','storm']]},
+    {n:'魔導コケ', f:'🍄', min:2, s:f=>({STR:4, INT:9+5*f, VIT:6+3*f, DEX:4, MND:8+2*f}), type:'mag', magRes:0.5, poisonAtk:0.04, immune:['poison'], trait:'魔法半減・毒胞子',
+     acts:{sun:{n:'光合成', heal:0.3, brk:0.2}, storm:{n:'胞子の嵐', mult:2.8, big:true}, doze:{n:'眠り胞子', sleep:true}}, pats:[['atk','atk','sun'],['atk','atk','storm'],['doze','storm','atk']]},
     {n:'洞窟グモ', f:'🕷️', min:2, s:f=>({STR:8+5*f, INT:4, VIT:6+3*f, DEX:10, MND:4}), trait:'糸と毒牙',
-     acts:{web:{n:'粘つく糸', atkDown:35, keep:true}, fang:{n:'毒牙', mult:0.9, poison:0.04}, egg:{n:'卵の植えつけ', mult:0.5, mark:0.4}}, pats:[['web','atk','atk'],['atk','fang','atk'],['egg','atk','atk']]},
+     acts:{web:{n:'粘つく糸', atkDown:35, keep:true}, fang:{n:'毒牙', mult:0.9, poison:0.04}, egg:{n:'卵の植えつけ', mult:0.5, mark:0.4}, numb:{n:'しびれる牙', mult:0.7, para:true}}, pats:[['web','atk','atk'],['numb','atk','fang'],['egg','atk','atk']]},
     {n:'岩ガメ', f:'🐢', min:3, s:f=>({STR:10+4.5*f, INT:3, VIT:9+3*f, DEX:2, MND:5+2*f}), trait:'甲羅で守る',
      acts:{shell:{n:'甲羅にこもる', guard:60}, spike:{n:'トゲの甲羅', counter:'phys'}, press:{n:'のしかかり', mult:3.3, big:true}}, pats:[['atk','shell','press'],['spike','atk','press','atk']]},
    ],
-   boss:{n:'月曜の影', f:'🌑', boss:true, hp:525, s:()=>({STR:44, INT:44, VIT:52, DEX:14, MND:28}), trait:'重い魔法の一撃',
-    acts:{doom:{n:'絶望の宣告', mult:3.3, mag:true, big:true}, seal:{n:'憂鬱の刻印', mult:0.5, mag:true, mark:0.4}, sleep:{n:'二度寝の誘い', heal:0.12, brk:0.08}, veil:{n:'影の衣', guard:50, keep:true}, blue:{n:'憂鬱', mult:0.8, mag:true, mpDown:0.12}},
-    pats:[['atk','sleep','atk','doom'],['veil','atk','atk','doom']],
+   boss:{n:'月曜の影', f:'🌑', boss:true, hp:525, s:()=>({STR:44, INT:44, VIT:52, DEX:14, MND:28}), trait:'重い魔法の一撃', immune:['blind'],
+    acts:{doom:{n:'絶望の宣告', mult:3.3, mag:true, big:true}, seal:{n:'憂鬱の刻印', mult:0.5, mag:true, mark:0.4}, sleep:{n:'二度寝の誘い', heal:0.12, brk:0.08}, veil:{n:'影の衣', guard:50, keep:true}, blue:{n:'憂鬱', mult:0.8, mag:true, mpDown:0.12}, drowse:{n:'休み明けの眠気', sleep:true}},
+    pats:[['drowse','atk','sleep','doom'],['veil','atk','atk','doom']],
     phase:{pat:['seal','atk','blue','doom'], msg:'影が濃くなっていく。月曜の気配が強まった！'}}},
 
   {id:'crypt', n:'締切の墓所', d:'期限を過ぎた者たちの墓。大技と連続攻撃が多く、守るターンの見極めが要る。',
    foes:[
     {n:'墓場ネズミ', f:'🐀', min:1, s:f=>({STR:5+4*f, INT:2, VIT:5+3*f, DEX:12, MND:2}), trait:'連続攻撃',
-     acts:{gnaw:{n:'かじりまくる', mult:0.45, times:3}, snatch:{n:'かすめ取る', mult:0.7, steal:true}}, pats:[['atk','gnaw'],['atk','snatch','gnaw']]},
-    {n:'ゾンビ', f:'🧟', min:1, s:f=>({STR:6+4*f, INT:2, VIT:8+4*f, DEX:1, MND:2}), trait:'しぶとい',
+     acts:{gnaw:{n:'かじりまくる', mult:0.45, times:3}, snatch:{n:'かすめ取る', mult:0.7, steal:true}, sick:{n:'病の牙', mult:0.7, poison:0.05}}, pats:[['atk','gnaw'],['atk','snatch','gnaw'],['sick','atk','gnaw']]},
+    {n:'ゾンビ', f:'🧟', min:1, s:f=>({STR:6+4*f, INT:2, VIT:8+4*f, DEX:1, MND:2}), trait:'しぶとい', immune:['poison'],
      acts:{grab:{n:'つかみかかる', mult:3.0, big:true}, bite:{n:'食らいつく', mult:0.9, drain:1}, sign:{n:'死者の刻印', mult:0.5, mark:0.4}}, pats:[['atk','atk','grab'],['atk','bite'],['sign','atk','atk']]},
-    {n:'亡霊', f:'👻', min:2, s:f=>({STR:3, INT:8+4.5*f, VIT:5+2*f, DEX:14, MND:6+2*f}), type:'mag', evade:0.35, trait:'物理を35%回避',
-     acts:{chill:{n:'生気吸い', mult:0.7, mpDown:0.12}, wail:{n:'すすり泣き', atkDown:30}, mirror:{n:'霊の鏡', counter:'mag'}}, pats:[['atk','chill'],['wail','atk','atk'],['mirror','atk','chill']]},
-    {n:'さまよう鎧', f:'🛡️', min:2, s:f=>({STR:8+4.5*f, INT:2, VIT:7+3*f, DEX:3, MND:2}), physRes:0.3, trait:'物理-30%',
+    {n:'亡霊', f:'👻', min:2, s:f=>({STR:3, INT:8+4.5*f, VIT:5+2*f, DEX:14, MND:6+2*f}), type:'mag', evade:0.35, immune:['poison','para'], trait:'物理を35%回避',
+     acts:{chill:{n:'生気吸い', mult:0.7, mpDown:0.12}, wail:{n:'すすり泣き', atkDown:30}, mirror:{n:'霊の鏡', counter:'mag'}, bind:{n:'金縛り', mult:0.5, para:true}}, pats:[['atk','chill'],['wail','bind','atk'],['mirror','atk','chill']]},
+    {n:'さまよう鎧', f:'🛡️', min:2, s:f=>({STR:8+4.5*f, INT:2, VIT:7+3*f, DEX:3, MND:2}), physRes:0.3, immune:['poison','sleep'], trait:'物理-30%',
      acts:{guard:{n:'盾を固める', guard:50, keep:true}, slam:{n:'兜割り', mult:3.0, defDown:20, big:true}, thorn:{n:'切り返しの構え', counter:'phys'}}, pats:[['guard','atk','slam'],['thorn','atk','atk','slam']]},
-    {n:'骸骨剣士', f:'💀', min:3, s:f=>({STR:11+4.5*f, INT:4, VIT:9+3*f, DEX:10, MND:4}), trait:'剣技',
+    {n:'骸骨剣士', f:'💀', min:3, s:f=>({STR:11+4.5*f, INT:4, VIT:9+3*f, DEX:10, MND:4}), trait:'剣技', immune:['poison'],
      acts:{slash:{n:'渾身の斬撃', mult:3.6, big:true}, combo:{n:'二段斬り', mult:0.7, times:2}, lunge:{n:'骨砕きの突き', mult:2.9, big:true, brk:0.2, pierce:true}}, pats:[['atk','atk','slash'],['combo','atk','lunge']]},
     {n:'呪術師', f:'🧙', min:4, s:f=>({STR:6, INT:12+4.5*f, VIT:8+3*f, DEX:8, MND:10+2*f}), type:'mag', trait:'呪い',
-     acts:{hex:{n:'呪縛の詠唱', mult:3.0, big:true, brk:0.2}, rot:{n:'むしばむ呪い', mult:0.6, curse:0.07}}, pats:[['atk','hex'],['rot','atk','hex']]},
+     acts:{hex:{n:'呪縛の詠唱', mult:3.0, big:true, brk:0.2}, rot:{n:'むしばむ呪い', mult:0.6, curse:0.07}, veil:{n:'目くらましの札', mult:0.6, blind:true}}, pats:[['veil','atk','hex'],['rot','atk','hex']]},
    ],
-   boss:{n:'締切の番人', f:'⏰', boss:true, hp:480, s:()=>({STR:45, INT:20, VIT:46, DEX:10, MND:30}), trait:'秒読みの大技',
-    acts:{final:{n:'最終通告', mult:3.5, big:true}, force:{n:'強制執行', mult:2.3, big:true, brk:0.08, pierce:true}, tick:{n:'秒針の連打', mult:0.4, times:3}, late:{n:'延滞の呪い', mult:0.5, curse:0.07}, push:{n:'追い込み', buff:40, keep:true}},
-    pats:[['late','tick','atk','final'],['tick','force','push','final']],
+   boss:{n:'締切の番人', f:'⏰', boss:true, hp:480, s:()=>({STR:45, INT:20, VIT:46, DEX:10, MND:30}), trait:'秒読みの大技', immune:['sleep'],
+    acts:{final:{n:'最終通告', mult:3.5, big:true}, force:{n:'強制執行', mult:2.3, big:true, brk:0.08, pierce:true}, tick:{n:'秒針の連打', mult:0.4, times:3}, late:{n:'延滞の呪い', mult:0.5, curse:0.07}, push:{n:'追い込み', buff:40, keep:true}, press:{n:'締切の重圧', mult:0.5, para:true}},
+    pats:[['late','press','atk','final'],['tick','force','push','final']],
     phase:{pat:['force','push','tick','final'], msg:'針が速く回りはじめた。大技の間隔が短くなる！'}}},
 
   {id:'swamp', n:'先送りの沼', d:'足を取られる泥の沼。毒・吸収・回復で長引く戦いが多い。',
@@ -749,19 +817,19 @@ const AREAS = [
     {n:'沼ガエル', f:'🐸', min:1, s:f=>({STR:6+4*f, INT:2, VIT:5+3*f, DEX:8, MND:2}), trait:'ためて跳ぶ',
      acts:{puff:{n:'のどを膨らませる', buff:40}, jump:{n:'大ジャンプ', mult:2.9, big:true}, tongue:{n:'舌でからめ取る', mult:0.7, steal:true}}, pats:[['atk','atk','jump'],['puff','atk','atk'],['atk','tongue','jump']]},
     {n:'カミナリ虫', f:'🪲', min:1, s:f=>({STR:2, INT:6+4*f, VIT:4+2.5*f, DEX:12, MND:4+f}), type:'mag', evade:0.25, trait:'魔法・物理を25%回避',
-     acts:{spark:{n:'放電', mult:0.55, times:2}, static:{n:'帯電', counter:'phys'}}, pats:[['atk','spark'],['static','atk','spark']]},
-    {n:'泥人形', f:'🗿', min:2, s:f=>({STR:8+4*f, INT:2, VIT:6+3*f, DEX:2, MND:2}), physRes:0.5, trait:'物理半減',
-     acts:{mud:{n:'泥をまとう', heal:0.25, brk:0.18}, bog:{n:'泥のつぶて', mult:0.8, atkDown:25}, crack:{n:'体にひびが走る', fuse:true}, burst:{n:'崩れ落ちる', mult:4.1, big:true, suicide:true}}, pats:[['atk','atk','mud'],['bog','atk','atk'],['crack','atk','atk','burst']]},
-    {n:'毒ヘビ', f:'🐍', min:2, s:f=>({STR:8+4.5*f, INT:3, VIT:5+3*f, DEX:12, MND:3}), trait:'毒と締めつけ',
+     acts:{spark:{n:'放電', mult:0.55, times:2}, static:{n:'帯電', counter:'phys'}, shock:{n:'しびれる火花', mult:0.6, para:true}}, pats:[['shock','atk','spark'],['static','atk','spark']]},
+    {n:'泥人形', f:'🗿', min:2, s:f=>({STR:8+4*f, INT:2, VIT:6+3*f, DEX:2, MND:2}), physRes:0.5, immune:['poison'], trait:'物理半減',
+     acts:{mud:{n:'泥をまとう', heal:0.25, brk:0.18}, bog:{n:'泥のつぶて', mult:0.7, blind:true}, crack:{n:'体にひびが走る', fuse:true}, burst:{n:'崩れ落ちる', mult:4.1, big:true, suicide:true}}, pats:[['atk','atk','mud'],['bog','atk','atk'],['crack','atk','atk','burst']]},
+    {n:'毒ヘビ', f:'🐍', min:2, s:f=>({STR:8+4.5*f, INT:3, VIT:5+3*f, DEX:12, MND:3}), trait:'毒と締めつけ', immune:['poison'],
      acts:{venom:{n:'毒の牙', mult:0.9, poison:0.05}, coil:{n:'締めつけ', mult:2.3, big:true, brk:0.2, pierce:true}}, pats:[['venom','atk','atk'],['atk','venom','coil']]},
     {n:'人食い花', f:'🌺', min:3, s:f=>({STR:9+4.5*f, INT:4, VIT:8+3*f, DEX:2, MND:8+2*f}), magRes:0.4, trait:'魔法-40%・吸収',
      acts:{sweet:{n:'甘い香り', atkDown:35, keep:true}, gulp:{n:'丸のみ', mult:2.6, drain:0.6, big:true}, seed:{n:'寄生の種', mult:0.5, mark:0.4}}, pats:[['seed','atk','gulp'],['sweet','atk','gulp']]},
     {n:'沼の魔女', f:'🧙‍♀️', min:4, s:f=>({STR:5, INT:12+4.5*f, VIT:7+3*f, DEX:8, MND:10+2*f}), type:'mag', trait:'大釜の魔法',
-     acts:{brew:{n:'大釜の呪い', mult:3.0, big:true, brk:0.2}, sip:{n:'薬をあおる', heal:0.3, brk:0.2}, fog:{n:'まどろみの霧', mult:0.6, mpDown:0.12}}, pats:[['atk','fog','brew'],['atk','brew','sip']]},
+     acts:{brew:{n:'大釜の呪い', mult:3.0, big:true, brk:0.2}, sip:{n:'薬をあおる', heal:0.3, brk:0.2}, fog:{n:'まどろみの霧', sleep:true}}, pats:[['atk','fog','brew'],['atk','brew','sip']]},
    ],
-   boss:{n:'先送りの沼主', f:'🐊', boss:true, hp:590, s:()=>({STR:44, INT:44, VIT:52, DEX:8, MND:32}), trait:'長引くほど手ごわい',
-    acts:{later:{n:'また今度', buff:40, keep:true}, wave:{n:'泥の大波', mult:3.0, mag:true, big:true}, nap:{n:'ひと休み', heal:0.14, brk:0.08}, mud:{n:'泥の鎧', guard:50, keep:true}, mirror:{n:'水鏡', counter:'mag'}, scale:{n:'逆立つうろこ', counter:'phys'}, chomp:{n:'かみ砕き', mult:0.9, defDown:20}},
-    pats:[['mud','later','wave','scale','atk'],['chomp','mirror','atk','wave']],
+   boss:{n:'先送りの沼主', f:'🐊', boss:true, hp:590, s:()=>({STR:44, INT:44, VIT:52, DEX:8, MND:32}), trait:'長引くほど手ごわい', immune:['poison'],
+    acts:{later:{n:'また今度', buff:40, keep:true}, wave:{n:'泥の大波', mult:3.0, mag:true, big:true}, nap:{n:'ひと休み', heal:0.14, brk:0.08}, mud:{n:'泥の鎧', guard:50, keep:true}, mirror:{n:'水鏡', counter:'mag'}, scale:{n:'逆立つうろこ', counter:'phys'}, chomp:{n:'かみ砕き', mult:0.9, defDown:20}, yawn:{n:'うつるあくび', sleep:true}, miasma:{n:'沼の瘴気', mult:0.6, mag:true, poison:0.05}},
+    pats:[['mud','later','wave','scale','atk'],['yawn','miasma','mirror','wave']],
     phase:{pat:['nap','later','chomp','wave'], msg:'沼主は泥に身を沈めた。傷を癒やしながら戦うつもりだ！'}}},
 ];
 /* 変異種（★仮）: 雑魚にたまに付く。強いかわりに、倒すと必ずアイテムを落とす */
@@ -940,7 +1008,7 @@ function finishWeek(){
   area = lastArea = pickArea(FROM_APP && FROM_APP.week);
   $('area-info').innerHTML = `<b>${area.n}</b><div class="sub" style="margin-top:4px">${area.d}</div>
     <div class="sub" style="margin-top:4px">出る敵: ${area.foes.map(f=>`${f.f}${f.n}`).join('、')}</div>
-    <div class="sub">ボス: ${area.boss.f}${area.boss.n}（${area.boss.trait}）</div>`;
+    <div class="sub">ボス: ${area.boss.f}${area.boss.n}（${area.boss.trait}）${immuneText(area.boss)}</div>`;
   $('final-stats').innerHTML = CATS.map(c=>
     `<dt>${c.k}（${c.cat}）</dt><dd class="num" style="color:${c.color}">${W.stats[c.k]}</dd>`).join('')
     + `<dt>完了タスク</dt><dd class="num">${W.totalTasks}件</dd>`;
@@ -966,9 +1034,10 @@ function renderSkillSelect(){
     else { skillSel.push(i); if(skillSel.length>SKILL_SLOTS) skillSel.shift(); }
     renderSkillSelect();
   });
-  $('ready-dispel').textContent = pick
+  $('ready-dispel').textContent = !DISPEL_JOBS.has(picked.n)
     ? '「払う」は、敵の強化・構えと自分の弱体・呪いなどを消す効果。この職業は「払う」コマンドを持たないので、払う系のスキルを入れるか、ダンジョンの宝箱などで手に入る清めの塩で対処する。'
     : 'この職業は、敵の強化・構えと自分の弱体・呪いなどを消す「払う」コマンド（MP4）をいつでも使える。';
+  if(AIL_SKILLS[picked.n]) $('ready-dispel').textContent += ' 毒・睡眠・麻痺・暗闇をかけるスキルは、「敵が状態異常なら」のスキルと組にすると強い。';
 }
 function renderCmdSelect(){
   $('ready-cmds').innerHTML = cmdRows.length
@@ -1168,7 +1237,7 @@ function startBattle(tpl, opt={}){
   const es = tpl.s(G.floor);
   Object.keys(es).forEach(k=>{ es[k]=Math.round(es[k]); });
   if(tpl.atkMul){ es.STR=Math.round(es.STR*tpl.atkMul); es.INT=Math.round(es.INT*tpl.atkMul); }
-  G.enemy = { tpl, st:es, hp: tpl.boss ? tpl.hp : Math.round((es.VIT*4+30)*FOE_HP_MULT*(opt.pack?PACK_HP:1)), name:tpl.n, turn:0, total:0, took:0, loot:[],
+  G.enemy = { tpl, st:es, hp: tpl.boss ? tpl.hp : Math.round((es.VIT*4+30)*FOE_HP_MULT*(opt.pack?PACK_HP:1)), name:tpl.n, turn:0, total:0, took:0, loot:[], resist:new Set(),
     pat: tpl.pats[Math.floor(Math.random()*tpl.pats.length)] };
   G.enemy.maxhp = G.enemy.hp;
   G.nextFoe = opt.next || null;
@@ -1178,7 +1247,7 @@ function startBattle(tpl, opt={}){
   $('scene').classList.toggle('bossbg', !!tpl.boss);
   $('enemy-window').style.display='block';
   $('enemy-name').textContent=tpl.n;
-  $('enemy-tags').textContent=`STR ${es.STR} / INT ${es.INT} / DEF ${DEF(es)} / RES ${RES(es)}`+(tpl.trait?` / ${tpl.trait}`:'');
+  $('enemy-tags').textContent=`STR ${es.STR} / INT ${es.INT} / DEF ${DEF(es)} / RES ${RES(es)}`+(tpl.trait?` / ${tpl.trait}`:'')+immuneText(tpl);
   $('enemy-next').innerHTML='';
   if(opt.chained) G.log(`続けて ${tpl.n} が襲いかかってきた！`);
   else if(opt.next) G.log(`${tpl.n} と ${opt.next.n} があらわれた！ まずは ${tpl.n} が相手だ`);
@@ -1191,17 +1260,18 @@ const isSilenced = ()=> !!(G.enemyEff.silence && G.enemyEff.silence.t>0);
 /** 敵が次にする行動。封印中は通常攻撃になる */
 function plannedAct(e){ const k=e.pat[e.turn % e.pat.length]; return k==='atk' ? ATK : e.tpl.acts[k]; }
 function nextAct(e){ return isSilenced() ? ATK : plannedAct(e); }
+const immuneText = tpl => tpl.immune ? `（効かない: ${tpl.immune.map(k=>AILS[k].n).join('・')}）` : '';
 function actHint(a){
   const h=[];
   if(a.mult && a!==ATK) h.push(a.times ? `${a.times}回攻撃` : `威力${a.mult}`);
   if(a.pierce) h.push('防御無視'); if(a.steal) h.push('盗み'); if(a.mark) h.push('刻印'); if(a.curse) h.push('呪い');
   if(a.counter) h.push(a.counter==='phys'?'物理に反撃':'魔法を反射');
   if(a.guard) h.push('守り'); if(a.buff) h.push('攻撃アップ'); if(a.heal) h.push('回復');
-  if(a.drain) h.push('吸収'); if(a.poison) h.push('毒'); if(a.mpDown) h.push('MP減'); if(a.defDown) h.push('防御ダウン'); if(a.atkDown) h.push('攻撃ダウン');
+  if(a.drain) h.push('吸収'); if(a.poison) h.push('毒'); if(a.sleep) h.push('睡眠'); if(a.para) h.push('麻痺'); if(a.blind) h.push('暗闇'); if(a.mpDown) h.push('MP減'); if(a.defDown) h.push('防御ダウン'); if(a.atkDown) h.push('攻撃ダウン');
   return h.length ? `（${h.join('・')}）` : '';
 }
 const KEEP = 999; // 払うまで続く
-const DISPEL_FOE = ['atkUp','guard','counter'], DISPEL_ME = ['pPoison','pAtkDown','pDefDown','pMark','pCurse'];
+const DISPEL_FOE = ['atkUp','guard','counter'], DISPEL_ME = ['pPoison','pAtkDown','pDefDown','pMark','pCurse','pPara','pBlind'];
 /** 宝箱の中身（出やすさ★）。最初から持たない回復薬と清めの塩を出やすくしている */
 function chestItem(){ const x=Math.random(); return x<0.45?'回復薬' : x<0.55?'マナの水' : '清めの塩'; }
 /** 盗む・落とし物で手に入るアイテム（出やすさ★） */
@@ -1221,6 +1291,8 @@ function actAdvice(e, a){
   }
   if(a.suicide) return '倒しきるか、防御で耐える';
   if(a.steal) return '防御していれば盗まれない。盗まれても倒せば返る';
+  if(a.sleep) return '防御していれば眠らされない';
+  if(a.para) return '防御していればしびれない';
   if(a.big) return '防御・軽減・回避で受ける';
   return '';
 }
@@ -1241,14 +1313,28 @@ function stanceNotes(e){
   if(G.playerEff.pCurse) out.push(`呪われている。毎ターン最大HPの${Math.round(G.playerEff.pCurse.v*100)}%のダメージ。払うまで続く`);
   if(ad && ad.t>9) out.push(`自分の攻撃-${ad.v}%。払うまで続く`);
   if(dd && dd.t>9) out.push(`自分の防御-${dd.v}%。払うまで続く`);
+  if(eff(G.playerEff,'pPoison')) out.push(`毒。毎ターン最大HPの${Math.round(G.playerEff.pPoison.v*100)}%のダメージ。あと${G.playerEff.pPoison.t}ターン`);
+  if(eff(G.playerEff,'pSleep')) out.push('眠っていて、このターンは動けない');
+  if(eff(G.playerEff,'pPara')) out.push(`しびれている。${ME_NUMB}%で動けない。あと${G.playerEff.pPara.t}ターン。払うと治る`);
+  if(eff(G.playerEff,'pBlind')) out.push(`暗闇。物理攻撃が${ME_BLIND}%外れる（魔法は当たる）。あと${G.playerEff.pBlind.t}ターン。払うと治る`);
   if(f>0) out.push(`あと${f+1}ターンで自爆する。それまでに倒す`);
+  return out;
+}
+/** 敵にかかっている状態異常 */
+function foeAilNotes(e){
+  const E=G.enemyEff, b=e.tpl.boss, out=[];
+  if(eff(E,'sleep')) out.push(`眠っている（あと${E.sleep.t}ターン）。次に当てる攻撃は${SLEEP_HIT}倍で、当てると起きる`);
+  if(eff(E,'para')) out.push(`麻痺（あと${E.para.t}ターン）。${b?FOE_NUMB_BOSS:FOE_NUMB}%で行動が止まる`);
+  if(eff(E,'poison')) out.push(`毒（あと${E.poison.t}ターン）`);
+  if(eff(E,'blind')) out.push(`暗闇（あと${E.blind.t}ターン）。物理攻撃が${b?FOE_BLIND_BOSS:FOE_BLIND}%外れやすい`);
   return out;
 }
 function drawNext(){
   const e=G.enemy, a=nextAct(e), el=$('enemy-next'), how=actAdvice(e,a), notes=stanceNotes(e);
   el.innerHTML = `次の行動 <b>${a.n}</b>${actHint(a)}`
-    + (how?`<br><span class="how">対処 ${how}</span>`:'') + notes.map(n=>`<br><span class="how">いま ${n}</span>`).join('');
-  el.classList.toggle('alert', !!(a.big||a.brk||a.steal||notes.length));
+    + (how?`<br><span class="how">対処 ${how}</span>`:'') + notes.map(n=>`<br><span class="how">いま ${n}</span>`).join('')
+    + foeAilNotes(e).map(n=>`<br><span class="ail">敵 ${n}</span>`).join('');
+  el.classList.toggle('alert', !!(a.big||a.brk||a.steal||a.sleep||a.para||notes.length));
 }
 function drawEnemyHP(){ $('ehp-bar').style.width=Math.max(0,G.enemy.hp/G.enemy.maxhp*100)+'%'; }
 function eff(o,k){ return o[k] && o[k].t>0 ? o[k].v||true : (o[k]===true?true:0); }
@@ -1265,6 +1351,11 @@ function afterHit(d, kind, safe){
   G.hp-=b; popH(b,'dmg'); fxc($('scene'),'shakefx',450);
   G.log(`${e.name} の${kind==='phys'?'反撃':'反射'}！ <span class="t-dmg">${b}</span> のダメージが返ってきた`); hudUpdate();
 }
+/** 眠っている敵に攻撃が当たったとき。最初の一撃だけ強く、敵は目を覚ます */
+function wakeFoe(){
+  if(!eff(G.enemyEff,'sleep')) return false;
+  delete G.enemyEff.sleep; G.log('寝込みを襲った！','t-gold'); return true;
+}
 function bindHelpers(){
   G.enh = k => 1 + enhPct(W.weekCount[k])/100;
   // opt.through=敵の守りと耐性を無視, opt.safe=反撃・反射を受けない
@@ -1279,17 +1370,23 @@ function bindHelpers(){
     const crit = sure || Math.random()*100 < critP;
     if(crit) d = Math.round(d*critMult);
     const tp=G.enemy.tpl;
-    if(tp.evade && !sure && !G.playerEff.sureHit && Math.random()<tp.evade){
+    const aim = !sure && !G.playerEff.sureHit;
+    if(aim && eff(G.playerEff,'pBlind') && Math.random()*100<ME_BLIND){
+      fxc($('hero-sp'),'lunge',450); popE('MISS','miss'); G.log(`${label}！ しかし暗くて見えず、外してしまった`,'t-dim');
+      return 0;
+    }
+    if(aim && tp.evade && !eff(G.enemyEff,'sleep') && Math.random()<tp.evade){
       fxc($('hero-sp'),'lunge',450); popE('MISS','miss');
       G.log(`${label}！ しかし ${G.enemy.name} はひらりとかわした`,'t-dim');
       return 0;
     }
     if(tp.physRes && !opt.through) d = Math.max(1, Math.round(d*(1-tp.physRes)));
+    const slept=wakeFoe(); if(slept) d=Math.round(d*SLEEP_HIT);
     G.enemy.hp -= d;
     fxc($('hero-sp'),'lunge',450); fxc($('enemy-face'),'hitfx',480);
     popE(d, crit?'crit':'');
     G.log(`${label}！ ${crit?'<span class="t-gold">会心！</span> ':''}敵に <span class="t-dmg">${d}</span> のダメージ`);
-    drawEnemyHP(); afterHit(d,'phys',opt.safe); return d;
+    drawEnemyHP(); afterHit(d,'phys',opt.safe||slept); return d;
   };
   G.hitM = (mult, label, atkAdd=0, opt={}) => {
     let res = RES(G.enemy.st) * (1 - (eff(G.enemyEff,'defDown')||0)/100);
@@ -1297,11 +1394,12 @@ function bindHelpers(){
     if(G.playerEff.focus){ m*=2.0; G.playerEff.focus=false; G.log('集中の効果！','t-gold'); }
     let d = dmgCalc(G.st.INT+atkAdd, res, m);
     if(G.enemy.tpl.magRes) d = Math.max(1, Math.round(d*(1-G.enemy.tpl.magRes)));
+    const slept=wakeFoe(); if(slept) d=Math.round(d*SLEEP_HIT);
     G.enemy.hp -= d;
     fxc($('hero-sp'),'lunge',450); fxc($('enemy-face'),'hitfx',480);
     popE(d,'mag');
     G.log(`${label}！ 敵に <span class="t-dmg">${d}</span> の魔法ダメージ`);
-    drawEnemyHP(); afterHit(d,'mag',opt.safe); return d;
+    drawEnemyHP(); afterHit(d,'mag',opt.safe||slept); return d;
   };
   G.heal = (amt, label) => { amt=Math.round(amt); G.hp=Math.min(maxHP(G.st),G.hp+amt); popH('+'+amt,'heal'); G.log(`${label}！ HPが <span class="t-heal">${amt}</span> 回復`,''); if(G.playerEff.pMark){ delete G.playerEff.pMark; G.log('刻印が消えた','t-heal'); } hudUpdate(); };
   G.gainMP = (amt, label) => { G.mp=Math.min(maxMP(G.st),G.mp+amt); popH('+'+amt,'mp'); G.log(`${label}。MPが <span class="t-mp">${amt}</span> 回復`); hudUpdate(); };
@@ -1314,23 +1412,29 @@ function battleMenu(){
     setCmds([{label:'急降下', sub:'STR×2.7 物理。反撃されない', fn:()=>playerAct(()=>{ G.playerEff.dive=false; G.hitP(2.7,'急降下',0,1.5,0,{safe:true}); })}]);
     return;
   }
+  if(eff(G.playerEff,'pSleep')){
+    setCmds([{label:'💤 眠っている', sub:'このターンは何もできない', fn:()=>playerAct(()=>G.log(`${picked.n} は眠っている……`,'t-dim'))}]);
+    return;
+  }
   const cmds=[];
   const magBasic = G.st.INT > G.st.STR;
   cmds.push({label:magBasic?'⚔ 攻撃（魔弾）':'⚔ 攻撃（斬撃）', sub:'通常攻撃 ×0.7（MP0・高い方の攻撃ステを参照）',
     fn:()=>playerAct(()=> magBasic ? G.hitM(0.7,'魔弾') : G.hitP(0.7,'攻撃'))});
-  cmds.push({label:'🛡 防御', sub:`このターンの被ダメージ-${DEFEND_CUT}%・MP+${DEFEND_MP}（盗みも防ぐ）`,
+  cmds.push({label:'🛡 防御', sub:`このターンの被ダメージ-${DEFEND_CUT}%・MP+${DEFEND_MP}（盗み・睡眠・麻痺も防ぐ）`,
     fn:()=>playerAct(()=>{ G.playerEff.defend={v:DEFEND_CUT,t:1}; G.log('身を守っている','t-gold'); G.gainMP(DEFEND_MP,'息を整えた'); })});
-  if(DISPEL_JOBS.has(picked.n)) cmds.push({label:'💫 払う', sub:`敵の強化・構えと、自分の毒・弱体・刻印を消す <span class="cost">MP${DISPEL_MP}</span>`, dis:G.mp<DISPEL_MP||!canDispel(),
+  if(DISPEL_JOBS.has(picked.n)) cmds.push({label:'💫 払う', sub:`敵の強化・構えと、自分の状態異常・弱体・刻印を消す <span class="cost">MP${DISPEL_MP}</span>`, dis:G.mp<DISPEL_MP||!canDispel(),
     fn:()=>playerAct(()=>{ G.mp-=DISPEL_MP; hudUpdate(); dispel(); })});
   G.skills.forEach(k=>{
-    cmds.push({label:k.n, sub:`${k.d} <span class="cost">MP${k.mp}</span>`, dis:G.mp<k.mp||(k.once&&G.usedOnce.has(k.n)),
+    const no = k.ail && foeImmune(G.enemy,k.ail);
+    cmds.push({label:k.n, sub:`${k.d}${no?'（この敵にはもう効かない）':''} <span class="cost">MP${k.mp}</span>`, dis:no||G.mp<k.mp||(k.once&&G.usedOnce.has(k.n)),
       fn:()=>playerAct(()=>{ if(k.once) G.usedOnce.add(k.n); G.mp-=k.mp; hudUpdate(); k.use(G); })});
   });
   if(G.perk){
     const p=G.perk, used = p.id==='sand' ? G.usedSand : p.id==='purify' ? G.usedPurify : p.id==='phoenix' ? (G.phoenix||G.phoenixUsed) : false;
     cmds.push({label:`★ ${p.n}`, sub:`${p.d} <span class="cost">MP${p.mp}</span>`, dis:G.mp<p.mp||used,
-      fn:()=>{ if(p.id==='sand') G.usedSand=true; if(p.id==='purify') G.usedPurify=true; if(p.id==='phoenix') G.phoenixUsed=true;
-        playerAct(()=>{ G.mp-=p.mp; hudUpdate(); usePerk(G,p); }); }});
+      fn:()=>{ playerAct(()=>{ // しびれて動けなかったときは使ったことにしない
+        if(p.id==='sand') G.usedSand=true; if(p.id==='purify') G.usedPurify=true; if(p.id==='phoenix') G.phoenixUsed=true;
+        G.mp-=p.mp; hudUpdate(); usePerk(G,p); }); }});
   }
   (G.taskCmds||[]).forEach(r=>{
     const cmd=r.cmd;
@@ -1372,7 +1476,8 @@ function afterPlayerAct(){
 }
 function playerAct(fn){
   setCmds([]);
-  fn();
+  if(eff(G.playerEff,'pPara') && !G.playerEff.dive && Math.random()*100<ME_NUMB) G.log(`${picked.n} は体がしびれて動けない！`,'t-dmg');
+  else fn();
   afterPlayerAct();
   G.pTurn++;
   waitMsgs(()=>{
@@ -1403,7 +1508,7 @@ function enemyTurn(){
     if(!tryRevive()){ lose(); return; }
   }
   if(G.enemyEff.poison && G.enemyEff.poison.t>0){
-    const pd=Math.max(1,Math.round(G.st.INT*0.4));
+    const pd=Math.max(1,Math.round(e.maxhp*(e.tpl.boss?FOE_POISON_BOSS:FOE_POISON)));
     e.hp-=pd; popE(pd,'mag');
     G.log(`毒が ${e.name} を蝕む。<span class="t-dmg">${pd}</span> ダメージ`,'t-dim');
     drawEnemyHP();
@@ -1415,12 +1520,16 @@ function enemyTurn(){
   const tpl=e.tpl;
   if(act!==planned) G.log(`${e.name} は「${planned.n}」を封じられている！`,'t-gold');
   if(tpl.enrage && !e.enraged && e.hp <= e.maxhp/2){ e.enraged=true; G.log(`${e.name} は怒り狂った！ 攻撃力が上がった`,'t-dmg'); }
-  if(act.flee){
+  const asleep = eff(G.enemyEff,'sleep');
+  const numb = !asleep && eff(G.enemyEff,'para') && Math.random()*100 < (tpl.boss?FOE_NUMB_BOSS:FOE_NUMB);
+  if(act.flee && !asleep && !numb){
     G.log(`${e.name} は逃げ出した！`,'t-dim'); showEvent('💨'); afterFloorMenu(true); return;
   }
-  const trapped = G.enemyEff.trap;
-  const stopped = trapped || (act.brk && e.took>=brkNeed(e,act));
-  if(trapped){ delete G.enemyEff.trap; G.log(`${e.name} は罠にかかった！ 「${act===ATK?'攻撃':act.n}」を止めた`,'t-gold'); }
+  const trapped = !asleep && !numb && G.enemyEff.trap;
+  const stopped = asleep || numb || trapped || (act.brk && e.took>=brkNeed(e,act));
+  if(asleep) G.log(`${e.name} は眠っている……`,'t-gold');
+  else if(numb) G.log(`${e.name} は体がしびれて動けない！`,'t-gold');
+  else if(trapped){ delete G.enemyEff.trap; G.log(`${e.name} は罠にかかった！ 「${act===ATK?'攻撃':act.n}」を止めた`,'t-gold'); }
   else if(stopped){ G.log(`${e.name} はひるんだ！ 「${act.n}」を止めた`,'t-gold'); }
   else if(act.mult){
     if(!enemyHit(e, act)){ lose(); return; }
@@ -1431,6 +1540,7 @@ function enemyTurn(){
     G.log(`${e.name} の${act.n}！`, act.guard||act.buff||act.heal?'t-gold':'');
     fxc($('enemy-face'),'elunge',450);
     if(act.atkDown||act.defDown) debuffPlayer(act);
+    ailPlayer(act);
   }
   if(stopped){ e.took=0; endEnemyTurn(e); return; }
   // t は使ったターンの終わりに1減るので +1 する
@@ -1462,6 +1572,15 @@ function debuffPlayer(act){
   if(act.atkDown){ G.playerEff.pAtkDown={v:act.atkDown,t:act.keep?KEEP:3}; G.log(`${picked.n} の攻撃-${act.atkDown}%（${act.keep?'払うまで続く':'2ターン'}）`,'t-dmg'); }
   if(act.defDown){ G.playerEff.pDefDown={v:act.defDown,t:act.keep?KEEP:3}; G.log(`${picked.n} の防御-${act.defDown}%（${act.keep?'払うまで続く':'2ターン'}）`,'t-dmg'); }
 }
+/** 敵の技による自分の状態異常。睡眠と麻痺は、防御（か50%以上の軽減）で防げる。t は使ったターンの終わりに1減る */
+function ailPlayer(act){
+  if(!(act.sleep||act.para||act.blind)) return;
+  if(G.playerEff.evadeAll){ G.log(`${picked.n} には届かなかった`,'t-gold'); return; }
+  if((act.sleep||act.para) && (eff(G.playerEff,'defend') || allCuts()>=50)) G.log(`守りを固めていたので、${act.sleep?'眠らされ':'しびれ'}なかった`,'t-gold');
+  else if(act.sleep){ G.playerEff.pSleep={t:2}; G.log('眠ってしまった！ 次のターンは動けない','t-dmg'); }
+  else if(act.para){ G.playerEff.pPara={t:4}; G.log(`体がしびれた！ 3ターンのあいだ、${ME_NUMB}%で動けない`,'t-dmg'); }
+  if(act.blind){ G.playerEff.pBlind={t:4}; G.log(`目の前が暗くなった！ 3ターンのあいだ、物理攻撃が${ME_BLIND}%外れる`,'t-dmg'); }
+}
 /** 敵の攻撃。回数ぶん当て、1回でも当たれば追加効果が付く。倒れたら false */
 function enemyHit(e, act){
   const tpl=e.tpl, es=e.st;
@@ -1473,7 +1592,7 @@ function enemyHit(e, act){
   for(let i=0;i<(act.times||1);i++){
     let label=name;
     fxc($('enemy-face'),'elunge',450);
-    const evade = G.playerEff.evadeAll ? 100 : Math.min(75, G.st.DEX*0.4 + (eff(G.playerEff,'evadeUp')||0) + (traitOf(picked).evade||0));
+    const evade = G.playerEff.evadeAll ? 100 : Math.min(75, G.st.DEX*0.4 + (eff(G.playerEff,'evadeUp')||0) + (traitOf(picked).evade||0) + (!mag && eff(G.enemyEff,'blind') ? (tpl.boss?FOE_BLIND_BOSS:FOE_BLIND) : 0));
     if(Math.random()*100 < evade){
       popH('MISS','miss');
       G.log(`${label}！ しかし ${picked.n} はひらりとかわした`,'t-gold');
@@ -1523,6 +1642,7 @@ function enemyHit(e, act){
     else G.log('盗むものがなくて、くやしそうだ','t-dim');
   }
   debuffPlayer(act);
+  ailPlayer(act);
   const drain=(act.drain||0)+(tpl.drainAll||0);
   if(drain) enemyHeal(e, landed*drain);
   return true;
