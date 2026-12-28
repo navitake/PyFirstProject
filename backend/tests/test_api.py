@@ -1,4 +1,8 @@
+import re
 from datetime import datetime
+from pathlib import Path
+
+from app.game import PERKS
 
 
 def create(client, title="ジムに行く", category="STR", **kw):
@@ -248,6 +252,14 @@ def test_learn_and_equip_perks(client, clock):
     r = client.put("/api/perks/loadout", json={"passive": ["star", "iron"]}).json()
     assert [x["id"] for x in r["perks"] if x["equipped"]] == ["iron", "star"]
     assert client.get("/api/character").json()["equipped_perks"] == ["iron", "star"]
+
+
+def test_perks_match_prototype():
+    """サーバとプロトタイプで、パーマネントスキルの名前・種類・ポイントがずれていないこと"""
+    html = (Path(__file__).parents[2] / "prototype" / "weekend-dungeon.html").read_text(encoding="utf-8")
+    block = html.split("const PERKS = [", 1)[1].split("];", 1)[0]
+    found = re.findall(r"\{id:'(\w+)',\s*n:'([^']+)',\s*kind:'(\w+)',\s*cost:(\d+)", block)
+    assert found == [(p.id, p.name, p.kind, str(p.cost)) for p in PERKS]
 
 
 def test_run_requires_current_loadout(client, clock):
