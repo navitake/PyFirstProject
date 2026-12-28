@@ -353,6 +353,7 @@ const PERKS = [
   {id:'wisdom',  n:'知恵の泉',   kind:'passive', cost:50,  d:'最大MP +10%'},
   {id:'star',    n:'集中の星',   kind:'passive', cost:30,  d:'MND +5'},
   {id:'elder',   n:'先人の知恵', kind:'passive', cost:80,  d:'回復薬を1個多く持って出発する'},
+  {id:'charm',   n:'清めの備え', kind:'passive', cost:60,  d:'清めの塩を1個持って出発する'},
   {id:'tactics', n:'戦術の心得', kind:'passive', cost:200, d:'タスクコマンドの装備枠 +1（2→3）'},
   {id:'phoenix', n:'不死鳥の加護', kind:'active', cost:150, mp:20, d:'使っておくと、このダンジョンで1度だけ倒れてもHP30%で立ち上がる'},
   {id:'sand',    n:'時の砂',     kind:'active', cost:120, mp:15, d:'このあと続けて2回行動する（1戦1回）'},
@@ -966,7 +967,7 @@ function renderSkillSelect(){
     renderSkillSelect();
   });
   $('ready-dispel').textContent = pick
-    ? '「払う」は、敵の強化・構えと自分の弱体・呪いなどを消す効果。この職業は「払う」コマンドを持たないので、払う系のスキルを入れるか、アイテムの清めの塩（最初に1個）で対処する。'
+    ? '「払う」は、敵の強化・構えと自分の弱体・呪いなどを消す効果。この職業は「払う」コマンドを持たないので、払う系のスキルを入れるか、ダンジョンの宝箱などで手に入る清めの塩で対処する。'
     : 'この職業は、敵の強化・構えと自分の弱体・呪いなどを消す「払う」コマンド（MP4）をいつでも使える。';
 }
 function renderCmdSelect(){
@@ -1064,8 +1065,8 @@ async function depart(){
 function startDungeon(runId){
   const s = perkStats(W.stats);
   G = {
-    st:s, hp:maxHP(s), mp:maxMP(s), floor:0, points:0, kills:0,
-    items:{'回復薬':hasPerk('elder')?2:1,'マナの水':0,'清めの塩':1}, // 初期支給は回復薬と清めの塩を1個ずつ（仮）。先人の知恵で回復薬+1
+    st:s, hp:maxHP(s), mp:maxMP(s), floor:0, points:0, kills:0, chests:0,
+    items:{'回復薬':hasPerk('elder')?2:1,'マナの水':0,'清めの塩':hasPerk('charm')?1:0}, // 初期支給は回復薬1個だけ（仮）。先人の知恵で回復薬+1、清めの備えで清めの塩+1
     perk: perkSel.active ? PERK_BY_ID[perkSel.active] : null, phoenix:false,
     skills: [...skillSel].sort((a,b)=>a-b).map(i=>skillPool(picked)[i]),
     taskCmds: eqSel.map(i=>cmdRows[i]),
@@ -1099,12 +1100,13 @@ function nextFloor(){
   G.floor++;
   hudUpdate();
   if(G.floor>=FLOORS){ startBattle(area.boss); return; }
-  const r = Math.random();
+  // ボスの手前まで宝箱が一度も出ていなければ、最後の階は必ず宝箱にする
+  const r = (G.floor===FLOORS-1 && !G.chests) ? 0.60 : Math.random();
   if(r<0.60) {
     encounter();
   } else if(r<0.75){
-    const item = randomItem();
-    G.items[item]++;
+    const item = chestItem();
+    G.items[item]++; G.chests++;
     showEvent('🎁');
     G.log(`宝箱を見つけた！ ${item} を手に入れた。`,'t-gold');
     afterFloorMenu(false);
@@ -1200,7 +1202,9 @@ function actHint(a){
 }
 const KEEP = 999; // 払うまで続く
 const DISPEL_FOE = ['atkUp','guard','counter'], DISPEL_ME = ['pPoison','pAtkDown','pDefDown','pMark','pCurse'];
-/** 宝箱・盗む・落とし物で手に入るアイテム（出やすさ★） */
+/** 宝箱の中身（出やすさ★）。最初から持たない清めの塩を出やすくしている */
+function chestItem(){ const x=Math.random(); return x<0.3?'回復薬' : x<0.5?'マナの水' : '清めの塩'; }
+/** 盗む・落とし物で手に入るアイテム（出やすさ★） */
 function randomItem(){ const x=Math.random(); return x<0.5?'回復薬' : x<0.75?'マナの水' : '清めの塩'; }
 const canDispel = ()=> DISPEL_FOE.some(k=>G.enemyEff[k]) || DISPEL_ME.some(k=>G.playerEff[k]);
 /** 敵の強化・構えと、自分の毒・弱体・刻印をまとめて消す */
